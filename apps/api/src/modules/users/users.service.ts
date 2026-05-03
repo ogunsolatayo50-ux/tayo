@@ -1,0 +1,225 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
+import { UpdateUserSettingsDto } from './dto/update-user-settings.dto';
+
+type PushSubscriptionInput = {
+  endpoint?: string;
+  keys?: {
+    p256dh?: string;
+    auth?: string;
+  };
+  userAgent?: string;
+};
+
+@Injectable()
+export class UsersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(createUserDto: CreateUserDto) {
+    return this.prisma.user.create({
+      data: {
+        fullName: createUserDto.fullName,
+        phoneNumber: createUserDto.phoneNumber,
+        settings: { create: {} },
+      },
+      include: { settings: true },
+    });
+  }
+
+  async findAll() {
+    return this.prisma.user.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { settings: true },
+    });
+  }
+
+  async findByPhone(phoneNumber: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { phoneNumber },
+      include: { settings: true },
+    });
+
+    if (!user) throw new NotFoundException('User not found.');
+
+    return user;
+  }
+
+  async findById(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { settings: true },
+    });
+
+    if (!user) throw new NotFoundException('User not found.');
+
+    return user;
+  }
+
+  async updateIdentityKey(userId: string, publicIdentityKey: string) {
+    if (!publicIdentityKey?.trim()) {
+      throw new BadRequestException('Public identity key is required.');
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { publicIdentityKey },
+      include: { settings: true },
+    });
+  }
+
+  async updateMyProfile(userId: string, dto: UpdateUserProfileDto) {
+    const updateData: Prisma.UserUpdateInput = {};
+
+    if (dto.fullName !== undefined) {
+      const fullName = dto.fullName.trim();
+      if (!fullName)
+        throw new BadRequestException('Full name cannot be empty.');
+      updateData.fullName = fullName;
+    }
+
+    if (dto.phoneNumber !== undefined) {
+      const phoneNumber = dto.phoneNumber.trim();
+
+      if (!phoneNumber) {
+        throw new BadRequestException('Phone number cannot be empty.');
+      }
+
+      const existingUser = await this.prisma.user.findFirst({
+        where: { phoneNumber, NOT: { id: userId } },
+        select: { id: true },
+      });
+
+      if (existingUser) {
+        throw new BadRequestException('Phone number is already in use.');
+      }
+
+      updateData.phoneNumber = phoneNumber;
+    }
+
+    if (dto.username !== undefined) {
+      const username = dto.username.trim();
+
+      if (username) {
+        const existingUser = await this.prisma.user.findFirst({
+          where: { username, NOT: { id: userId } },
+          select: { id: true },
+        });
+
+        if (existingUser) {
+          throw new BadRequestException('Username is already taken.');
+        }
+
+        updateData.username = username;
+      } else {
+        updateData.username = null;
+      }
+    }
+
+    if (dto.bio !== undefined) {
+      updateData.bio = dto.bio.trim() || null;
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+      include: { settings: true },
+    });
+  }
+
+  async getUserSettings(userId: string) {
+    const settings = await this.prisma.userSettings.findUnique({
+      where: { userId },
+    });
+
+    if (settings) return settings;
+
+    return this.prisma.userSettings.create({
+      data: {
+        userId,
+        languageCode: 'en',
+        themeCode: 'minimalism',
+        chatBackgroundTheme: 'default',
+        profileFrameStyle: 'curved-square',
+      },
+    });
+  }
+
+  async updateUserSettings(userId: string, dto: UpdateUserSettingsDto) {
+    const updateData: Prisma.UserSettingsUpdateInput = {};
+    const createData: Prisma.UserSettingsCreateInput = {
+      user: { connect: { id: userId } },
+      languageCode: dto.languageCode ?? 'en',
+      themeCode: dto.themeCode ?? 'minimalism',
+      chatBackgroundTheme: dto.chatBackgroundTheme ?? 'default',
+      profileFrameStyle: dto.profileFrameStyle ?? 'curved-square',
+    };
+
+    if (dto.languageCode) updateData.languageCode = dto.languageCode;
+    if (dto.themeCode) updateData.themeCode = dto.themeCode;
+    if (dto.chatBackgroundTheme) {
+      updateData.chatBackgroundTheme = dto.chatBackgroundTheme;
+    }
+    if (dto.profileFrameStyle) {
+      updateData.profileFrameStyle = dto.profileFrameStyle;
+    }
+
+    return this.prisma.userSettings.upsert({
+      where: { userId },
+      update: updateData,
+      create: createData,
+    });
+  }
+
+  async savePushSubscription(userId: string, dto: PushSubscriptionInput) {
+    if (!dto.endpoint?.trim()) {
+      throw new BadRequestException('Push subscription endpoint is required.');
+    }
+
+    if (!dto.keys?.p256dh?.trim() || !dto.keys?.auth?.trim()) {
+      throw new BadRequestException('Push subscription keys are required.');
+    }
+
+    await this.findById(userId);
+
+    return this.prisma.pushSubscription.upsert({
+      where: {
+        endpoint: dto.endpoint,
+      },
+      update: {
+        userId,
+        p256dh: dto.keys.p256dh,
+        auth: dto.keys.auth,
+        userAgent: dto.userAgent?.slice(0, 500) || null,
+      },
+      create: {
+        userId,
+        endpoint: dto.endpoint,
+        p256dh: dto.keys.p256dh,
+        auth: dto.keys.auth,
+        userAgent: dto.userAgent?.slice(0, 500) || null,
+      },
+    });
+  }
+
+  async deletePushSubscription(userId: string, endpoint?: string) {
+    if (!endpoint?.trim()) {
+      throw new BadRequestException('Push subscription endpoint is required.');
+    }
+
+    await this.prisma.pushSubscription.deleteMany({
+      where: {
+        userId,
+        endpoint,
+      },
+    });
+
+    return { ok: true };
+  }
+}

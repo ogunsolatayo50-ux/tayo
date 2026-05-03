@@ -1,0 +1,601 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { ChatsService } from '../chats/chats.service';
+import {
+  MediaStorageService,
+  UploadedMediaFile,
+} from '../media/media-storage.service';
+import { CreateMessageDto } from './dto/create-message.dto';
+import { MessagesGateway } from './gateway/messages.gateway';
+
+type CreateMessagePayload = CreateMessageDto & {
+  sender: string;
+  senderId: string;
+};
+
+@Injectable()
+export class MessagesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly chatsService: ChatsService,
+    private readonly messagesGateway: MessagesGateway,
+    private readonly mediaStorageService: MediaStorageService,
+  ) {}
+
+  private messageInclude() {
+    return {
+      reactions: {
+        include: {
+          user: {
+            select: {
+              id: true,
+              fullName: true,
+              avatarUrl: true,
+            },
+          },
+        },
+        orderBy: {
+          createdAt: 'asc' as const,
+        },
+      },
+      receipts: {
+        select: {
+          id: true,
+          userId: true,
+          deliveredAt: true,
+          readAt: true,
+        },
+      },
+    };
+  }
+
+  private getLastMessageLabelForStoredFile(data: {
+    isEncryptedUpload: boolean;
+    messageType: string;
+    fileName: string;
+  }) {
+    if (data.isEncryptedUpload) {
+      return '📎 Media';
+    }
+
+    if (data.messageType === 'image') {
+      return '📷 Image';
+    }
+
+    if (data.messageType === 'video') {
+      return '🎥 Video';
+    }
+
+    if (data.messageType === 'audio') {
+      return '🎤 Voice message';
+    }
+
+    return `📎 ${data.fileName}`;
+  }
+
+  private async createMessageReceipts(data: {
+    chatId: string;
+    messageId: string;
+    senderId: string;
+  }) {
+    const now = new Date();
+
+    const chatMembers = await this.prisma.chatMember.findMany({
+      where: {
+        chatId: data.chatId,
+      },
+      select: {
+        userId: true,
+      },
+    });
+
+    if (chatMembers.length === 0) {
+      return;
+    }
+
+    await this.prisma.messageReceipt.createMany({
+      data: chatMembers.map((member) => ({
+        messageId: data.messageId,
+        userId: member.userId,
+        deliveredAt: member.userId === data.senderId ? now : null,
+        readAt: member.userId === data.senderId ? now : null,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  private async getMessageWithRelations(messageId: string) {
+    return this.prisma.message.findUnique({
+      where: {
+        id: messageId,
+      },
+      include: this.messageInclude(),
+    });
+  }
+
+  async create(dto: CreateMessagePayload) {
+    if (!dto.chatId) {
+      throw new BadRequestException('Chat ID is required.');
+    }
+
+    if (!dto.sender?.trim()) {
+      throw new BadRequestException('Sender is required.');
+    }
+
+    if (!dto.senderId?.trim()) {
+      throw new BadRequestException('Sender ID is required.');
+    }
+
+    if (!dto.content?.trim()) {
+      throw new BadRequestException('Message content is required.');
+    }
+
+    const messageType = dto.type === 'call' ? 'call' : 'text';
+
+    await this.chatsService.assertUserIsChatMember(dto.chatId, dto.senderId);
+
+    const createdMessage = await this.prisma.message.create({
+      data: {
+        chatId: dto.chatId,
+        senderId: dto.senderId,
+        sender: dto.sender,
+        content: dto.content.trim(),
+        type: messageType,
+      },
+    });
+
+    await this.createMessageReceipts({
+      chatId: dto.chatId,
+      messageId: createdMessage.id,
+      senderId: dto.senderId,
+    });
+
+    const message = await this.getMessageWithRelations(createdMessage.id);
+
+    await this.chatsService.updateLastMessage(
+      dto.chatId,
+      messageType === 'call' ? dto.content.trim() : 'New message',
+    );
+    this.messagesGateway.emitNewMessage(dto.chatId, message);
+
+    return message;
+  }
+
+  async createFileMessage(data: {
+    chatId: string;
+    sender: string;
+    senderId: string;
+    file: UploadedMediaFile;
+    encryptedMetadata?: string;
+  }) {
+    if (!data.chatId) {
+      throw new BadRequestException('Chat ID is required.');
+    }
+
+    if (!data.sender?.trim()) {
+      throw new BadRequestException('Sender is required.');
+    }
+
+    if (!data.senderId?.trim()) {
+      throw new BadRequestException('Sender ID is required.');
+    }
+
+    if (!data.file) {
+      throw new BadRequestException('File is required.');
+    }
+
+    await this.chatsService.assertUserIsChatMember(data.chatId, data.senderId);
+
+    const storedFile = await this.mediaStorageService.storeMessageFile(
+      data.file,
+    );
+
+    const isEncryptedUpload = Boolean(data.encryptedMetadata?.trim());
+
+    const createdMessage = await this.prisma.message.create({
+      data: {
+        chatId: data.chatId,
+        senderId: data.senderId,
+        sender: data.sender,
+        content: storedFile.url,
+        fileName: isEncryptedUpload
+          ? data.encryptedMetadata
+          : storedFile.fileName,
+        type: isEncryptedUpload ? 'file' : storedFile.messageType,
+        mediaStorageKey: storedFile.storageKey,
+        mediaMimeType: storedFile.mimeType,
+        mediaSize: storedFile.size,
+      },
+    });
+
+    await this.createMessageReceipts({
+      chatId: data.chatId,
+      messageId: createdMessage.id,
+      senderId: data.senderId,
+    });
+
+    const message = await this.getMessageWithRelations(createdMessage.id);
+
+    await this.chatsService.updateLastMessage(
+      data.chatId,
+      this.getLastMessageLabelForStoredFile({
+        isEncryptedUpload,
+        messageType: storedFile.messageType,
+        fileName: storedFile.fileName,
+      }),
+    );
+
+    this.messagesGateway.emitNewMessage(data.chatId, message);
+
+    return message;
+  }
+
+  async findByChatPaginated(data: {
+    chatId: string;
+    currentUserId: string;
+    cursor?: string;
+    limit?: number;
+  }) {
+    await this.chatsService.assertUserIsChatMember(
+      data.chatId,
+      data.currentUserId,
+    );
+
+    const safeLimit = Number.isFinite(data.limit) ? data.limit : 30;
+    const take = Math.min(Math.max(safeLimit ?? 30, 1), 50);
+
+    const messages = await this.prisma.message.findMany({
+      where: {
+        chatId: data.chatId,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      take: take + 1,
+      ...(data.cursor
+        ? {
+            cursor: {
+              id: data.cursor,
+            },
+            skip: 1,
+          }
+        : {}),
+      include: this.messageInclude(),
+    });
+
+    const hasMore = messages.length > take;
+    const pageItems = hasMore ? messages.slice(0, take) : messages;
+    const orderedMessages = pageItems.reverse();
+
+    return {
+      messages: orderedMessages,
+      nextCursor: hasMore ? pageItems[pageItems.length - 1]?.id : null,
+      hasMore,
+    };
+  }
+
+  async markChatMessagesAsSeen(
+    chatId: string,
+    currentUserId: string,
+    currentUserFullName: string,
+  ) {
+    await this.chatsService.assertUserIsChatMember(chatId, currentUserId);
+
+    const now = new Date();
+
+    await this.prisma.message.updateMany({
+      where: {
+        chatId,
+        sender: {
+          not: currentUserFullName,
+        },
+        isSeen: false,
+      },
+      data: {
+        isSeen: true,
+      },
+    });
+
+    await this.prisma.messageReceipt.updateMany({
+      where: {
+        userId: currentUserId,
+        readAt: null,
+        message: {
+          chatId,
+          senderId: {
+            not: currentUserId,
+          },
+        },
+      },
+      data: {
+        readAt: now,
+        deliveredAt: now,
+      },
+    });
+
+    const updatedMessages = await this.prisma.message.findMany({
+      where: {
+        chatId,
+      },
+      orderBy: {
+        createdAt: 'asc',
+      },
+      include: this.messageInclude(),
+    });
+
+    const receipts = await this.prisma.messageReceipt.findMany({
+      where: {
+        userId: currentUserId,
+        message: {
+          chatId,
+        },
+      },
+      select: {
+        id: true,
+        messageId: true,
+        userId: true,
+        deliveredAt: true,
+        readAt: true,
+      },
+    });
+
+    this.messagesGateway.emitMessagesSeen(chatId, updatedMessages);
+    this.messagesGateway.emitMessageReceiptsUpdated(chatId, receipts);
+
+    return updatedMessages;
+  }
+
+  async editMessage(data: {
+    messageId: string;
+    content: string;
+    currentUserId: string;
+  }) {
+    if (!data.messageId?.trim()) {
+      throw new BadRequestException('Message ID is required.');
+    }
+
+    if (!data.content?.trim()) {
+      throw new BadRequestException('Message content is required.');
+    }
+
+    const message = await this.prisma.message.findUnique({
+      where: {
+        id: data.messageId,
+      },
+      select: {
+        id: true,
+        chatId: true,
+        senderId: true,
+        type: true,
+        isDeleted: true,
+      },
+    });
+
+    if (!message) {
+      throw new NotFoundException('Message not found.');
+    }
+
+    await this.chatsService.assertUserIsChatMember(
+      message.chatId,
+      data.currentUserId,
+    );
+
+    if (message.senderId !== data.currentUserId) {
+      throw new ForbiddenException('You can only edit your own messages.');
+    }
+
+    if (message.isDeleted) {
+      throw new BadRequestException('Deleted messages cannot be edited.');
+    }
+
+    if (message.type !== 'text') {
+      throw new BadRequestException('Only text messages can be edited.');
+    }
+
+    const updatedMessage = await this.prisma.message.update({
+      where: {
+        id: data.messageId,
+      },
+      data: {
+        content: data.content,
+        editedAt: new Date(),
+      },
+      include: this.messageInclude(),
+    });
+
+    this.messagesGateway.emitMessageUpdated(message.chatId, updatedMessage);
+
+    return updatedMessage;
+  }
+
+  async deleteMessage(data: { messageId: string; currentUserId: string }) {
+    if (!data.messageId?.trim()) {
+      throw new BadRequestException('Message ID is required.');
+    }
+
+    const message = await this.prisma.message.findUnique({
+      where: {
+        id: data.messageId,
+      },
+      select: {
+        id: true,
+        chatId: true,
+        senderId: true,
+        isDeleted: true,
+      },
+    });
+
+    if (!message) {
+      throw new NotFoundException('Message not found.');
+    }
+
+    await this.chatsService.assertUserIsChatMember(
+      message.chatId,
+      data.currentUserId,
+    );
+
+    if (message.senderId !== data.currentUserId) {
+      throw new ForbiddenException('You can only delete your own messages.');
+    }
+
+    if (message.isDeleted) {
+      const alreadyDeletedMessage = await this.prisma.message.findUnique({
+        where: {
+          id: data.messageId,
+        },
+        include: this.messageInclude(),
+      });
+
+      return alreadyDeletedMessage;
+    }
+
+    const deletedMessage = await this.prisma.message.update({
+      where: {
+        id: data.messageId,
+      },
+      data: {
+        isDeleted: true,
+        deletedAt: new Date(),
+        deletedById: data.currentUserId,
+        content: '',
+        fileName: null,
+        mediaStorageKey: null,
+        mediaMimeType: null,
+        mediaSize: null,
+      },
+      include: this.messageInclude(),
+    });
+
+    this.messagesGateway.emitMessageUpdated(message.chatId, deletedMessage);
+
+    return deletedMessage;
+  }
+
+  async addReaction(data: {
+    messageId: string;
+    emoji: string;
+    currentUserId: string;
+  }) {
+    if (!data.messageId?.trim()) {
+      throw new BadRequestException('Message ID is required.');
+    }
+
+    if (!data.emoji?.trim()) {
+      throw new BadRequestException('Emoji is required.');
+    }
+
+    const message = await this.prisma.message.findUnique({
+      where: {
+        id: data.messageId,
+      },
+      select: {
+        id: true,
+        chatId: true,
+        isDeleted: true,
+      },
+    });
+
+    if (!message) {
+      throw new NotFoundException('Message not found.');
+    }
+
+    if (message.isDeleted) {
+      throw new BadRequestException('Cannot react to a deleted message.');
+    }
+
+    await this.chatsService.assertUserIsChatMember(
+      message.chatId,
+      data.currentUserId,
+    );
+
+    await this.prisma.messageReaction.upsert({
+      where: {
+        messageId_userId_emoji: {
+          messageId: data.messageId,
+          userId: data.currentUserId,
+          emoji: data.emoji,
+        },
+      },
+      update: {},
+      create: {
+        messageId: data.messageId,
+        userId: data.currentUserId,
+        emoji: data.emoji,
+      },
+    });
+
+    const updatedMessage = await this.prisma.message.findUnique({
+      where: {
+        id: data.messageId,
+      },
+      include: this.messageInclude(),
+    });
+
+    this.messagesGateway.emitMessageReactionsUpdated(
+      message.chatId,
+      updatedMessage,
+    );
+
+    return updatedMessage;
+  }
+
+  async removeReaction(data: {
+    messageId: string;
+    emoji: string;
+    currentUserId: string;
+  }) {
+    if (!data.messageId?.trim()) {
+      throw new BadRequestException('Message ID is required.');
+    }
+
+    if (!data.emoji?.trim()) {
+      throw new BadRequestException('Emoji is required.');
+    }
+
+    const message = await this.prisma.message.findUnique({
+      where: {
+        id: data.messageId,
+      },
+      select: {
+        id: true,
+        chatId: true,
+      },
+    });
+
+    if (!message) {
+      throw new NotFoundException('Message not found.');
+    }
+
+    await this.chatsService.assertUserIsChatMember(
+      message.chatId,
+      data.currentUserId,
+    );
+
+    await this.prisma.messageReaction.deleteMany({
+      where: {
+        messageId: data.messageId,
+        userId: data.currentUserId,
+        emoji: data.emoji,
+      },
+    });
+
+    const updatedMessage = await this.prisma.message.findUnique({
+      where: {
+        id: data.messageId,
+      },
+      include: this.messageInclude(),
+    });
+
+    this.messagesGateway.emitMessageReactionsUpdated(
+      message.chatId,
+      updatedMessage,
+    );
+
+    return updatedMessage;
+  }
+}

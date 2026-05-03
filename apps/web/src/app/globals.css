@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  color: #1f2937;
+  font-family: Arial, Helvetica, sans-serif;
+  background: #f5f7fa;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html[data-theme-code="minimalism"] body {
+  background: #f5f7fa;
+}
+
+html[data-theme-code="expressionism"] body {
+  background:
+    radial-gradient(circle at top left, rgba(255, 183, 77, 0.35), transparent 30%),
+    radial-gradient(circle at bottom right, rgba(244, 143, 177, 0.35), transparent 30%),
+    #fff8f1;
+}
+
+html[data-theme-code="renaissance"] body {
+  background:
+    linear-gradient(rgba(255,255,255,0.82), rgba(255,255,255,0.82)),
+    url("https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?q=80&w=1600&auto=format&fit=crop");
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+html[data-theme-code="pop-art"] body {
+  background:
+    linear-gradient(135deg, rgba(255,235,59,0.25), rgba(255,64,129,0.25)),
+    #fffaf0;
+}
+
+html[data-theme-code="impressionism"] body {
+  background:
+    linear-gradient(135deg, rgba(129,212,250,0.22), rgba(165,214,167,0.22)),
+    #f7fbff;
+}
+
+html[data-theme-code="baroque"] body {
+  background:
+    linear-gradient(135deg, rgba(212,175,55,0.18), rgba(62,39,35,0.08)),
+    #faf7f0;
+}
+
+html[data-theme-code="christian"] body {
+  background:
+    linear-gradient(135deg, rgba(232,245,233,0.45), rgba(255,255,255,0.8)),
+    #f7fbf7;
+}
+
+html[data-theme-code="african-minimalist-art"] body {
+  background:
+    linear-gradient(135deg, rgba(198,134,66,0.18), rgba(92,64,51,0.08)),
+    #fcf7f0;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fadeInUp {
+  animation: fadeInUp 0.25s ease-out;
+}

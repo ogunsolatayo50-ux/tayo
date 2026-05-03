@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: babble_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: babble
+      POSTGRES_PASSWORD: babble
+      POSTGRES_DB: babble_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
+  

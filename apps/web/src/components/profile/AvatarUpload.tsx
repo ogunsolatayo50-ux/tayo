@@ -3,8 +3,7 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useI18n } from "@/components/i18n/I18nProvider";
-import { getStoredAccessToken } from "@/lib/auth-storage";
-import { apiUrl } from "@/lib/api";
+import { authenticatedFetch } from "@/lib/api";
 
 type UploadResponse = {
   avatarUrl: string;
@@ -28,13 +27,11 @@ export default function AvatarUpload() {
       setIsUploading(true);
       setErrorMessage("");
 
-      const token = getStoredAccessToken();
       const formData = new FormData();
       formData.append("file", file);
 
-      const response = await fetch(apiUrl("/users/avatar"), {
+      const response = await authenticatedFetch("/users/avatar", {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         body: formData,
       });
 

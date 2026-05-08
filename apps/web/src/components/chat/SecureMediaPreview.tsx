@@ -10,8 +10,7 @@ import {
 import Image from "next/image";
 import { AlertCircle, Download, FileText } from "lucide-react";
 import WaveSurfer from "wavesurfer.js";
-import { getStoredAccessToken } from "@/lib/auth-storage";
-import { apiUrl } from "@/lib/api";
+import { authenticatedFetch } from "@/lib/api";
 import { useAppSettings } from "@/components/settings/AppSettingsProvider";
 
 type SecureMediaPreviewProps = {
@@ -201,10 +200,7 @@ function FileAttachmentCard({
       setIsDownloading(true);
       setDownloadError("");
 
-      const token = getStoredAccessToken();
-      const response = await fetch(apiUrl(sourceUrl), {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
+      const response = await authenticatedFetch(sourceUrl);
 
       if (!response.ok) {
         throw new Error("Could not download file.");
@@ -798,12 +794,7 @@ export default function SecureMediaPreview({
         setIsLoading(true);
         setErrorMessage("");
 
-        const token = getStoredAccessToken();
-        const mediaUrl = apiUrl(url);
-
-        const response = await fetch(mediaUrl, {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-        });
+        const response = await authenticatedFetch(url);
 
         if (!response.ok) {
           throw new Error("Could not load media.");

@@ -40,8 +40,15 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { useAppSettings } from "@/components/settings/AppSettingsProvider";
-import { getStoredAccessToken } from "@/lib/auth-storage";
-import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api";
+import {
+  expireStoredAuthSession,
+  isAuthSessionError,
+} from "@/lib/auth-storage";
+import {
+  API_BASE_URL,
+  apiFetch,
+  authenticatedFetch,
+} from "@/lib/api";
 
 type ChatMember = {
   id: string;
@@ -1477,6 +1484,13 @@ export default function ChatConversationClient({
 
     socketRef.current = socket;
 
+    socket.on("connect_error", (error) => {
+      if (isAuthSessionError(error)) {
+        expireStoredAuthSession();
+        socket.disconnect();
+      }
+    });
+
     socket.emit("registerUser");
     socket.emit("joinChat", chatId);
     socket.emit("userOnline");
@@ -1893,6 +1907,7 @@ export default function ChatConversationClient({
     });
 
     return () => {
+      socket.off("connect_error");
       socket.off("newMessage");
       socket.off("messagesSeen");
       socket.off("messageReceiptsUpdated");
@@ -2131,21 +2146,12 @@ export default function ChatConversationClient({
   }
 
   async function uploadFileMessage(file: File) {
-    const token = getStoredAccessToken();
-
-    if (!token) {
-      throw new Error("Missing auth token.");
-    }
-
     const formData = new FormData();
     formData.append("file", file, file.name);
     formData.append("chatId", chatId);
 
-    const response = await fetch(apiUrl("/messages/upload"), {
+    const response = await authenticatedFetch("/messages/upload", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
       body: formData,
     });
 

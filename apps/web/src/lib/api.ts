@@ -1,4 +1,7 @@
-import { getStoredAccessToken } from "@/lib/auth-storage";
+import {
+  expireStoredAuthSession,
+  getStoredAccessToken,
+} from "@/lib/auth-storage";
 
 type ApiFetchOptions = RequestInit & {
   auth?: boolean;
@@ -54,8 +57,38 @@ export async function apiFetch(input: string, options: ApiFetchOptions = {}) {
     }
   }
 
-  return fetch(apiUrl(input), {
+  const response = await fetch(apiUrl(input), {
     ...rest,
     headers: finalHeaders,
   });
+
+  if (auth && response.status === 401) {
+    expireStoredAuthSession();
+  }
+
+  return response;
+}
+
+export async function authenticatedFetch(
+  input: string,
+  options: RequestInit = {},
+) {
+  const { headers, ...rest } = options;
+  const finalHeaders = new Headers(headers);
+  const token = getStoredAccessToken();
+
+  if (token) {
+    finalHeaders.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(apiUrl(input), {
+    ...rest,
+    headers: finalHeaders,
+  });
+
+  if (response.status === 401) {
+    expireStoredAuthSession();
+  }
+
+  return response;
 }

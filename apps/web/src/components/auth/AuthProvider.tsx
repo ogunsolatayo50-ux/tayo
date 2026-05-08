@@ -6,16 +6,16 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useState,
   useSyncExternalStore,
 } from "react";
 import {
   AuthUser,
   clearStoredAuth,
-  getStoredAccessToken,
-  getStoredAuthUser,
-  setStoredAccessToken,
+  getStoredAuthSession,
+  getStoredAuthSnapshot,
   setStoredAuthUser,
+  setStoredAuthSession,
+  subscribeToAuthSessionChanges,
 } from "@/lib/auth-storage";
 
 type AuthContextValue = {
@@ -33,40 +33,27 @@ type AuthProviderProps = {
   children: ReactNode;
 };
 
-function subscribe() {
-  return () => {};
-}
-
 export default function AuthProvider({ children }: AuthProviderProps) {
-  const isClient = useSyncExternalStore(subscribe, () => true, () => false);
-  const [authVersion, setAuthVersion] = useState(0);
-
-  const user = useMemo(() => {
-    void authVersion;
-    return isClient ? getStoredAuthUser() : null;
-  }, [isClient, authVersion]);
-
-  const accessToken = useMemo(() => {
-    void authVersion;
-    return isClient ? getStoredAccessToken() : null;
-  }, [isClient, authVersion]);
-
-  const isReady = isClient;
+  const authSnapshot = useSyncExternalStore(
+    subscribeToAuthSessionChanges,
+    getStoredAuthSnapshot,
+    () => "server",
+  );
+  const isReady = authSnapshot !== "server";
+  const session = isReady ? getStoredAuthSession() : null;
+  const user = session?.user ?? null;
+  const accessToken = session?.accessToken ?? null;
 
   const updateUser = useCallback((nextUser: AuthUser) => {
     setStoredAuthUser(nextUser);
-    setAuthVersion((value) => value + 1);
   }, []);
 
   const login = useCallback((nextUser: AuthUser, nextAccessToken: string) => {
-    setStoredAuthUser(nextUser);
-    setStoredAccessToken(nextAccessToken);
-    setAuthVersion((value) => value + 1);
+    setStoredAuthSession(nextUser, nextAccessToken);
   }, []);
 
   const logout = useCallback(() => {
     clearStoredAuth();
-    setAuthVersion((value) => value + 1);
   }, []);
 
   const value = useMemo(

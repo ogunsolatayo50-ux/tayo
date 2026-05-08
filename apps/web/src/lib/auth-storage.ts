@@ -22,8 +22,25 @@ export type AuthUser = {
 
 const AUTH_USER_KEY = "babbleCurrentUser";
 const AUTH_TOKEN_KEY = "babbleAccessToken";
+const AUTH_SESSION_CHANGED_EVENT = "babble:auth-session-changed";
 
-export function getStoredAuthUser(): AuthUser | null {
+type AuthSessionChangeReason =
+  | "login"
+  | "logout"
+  | "session-expired"
+  | "user-updated";
+
+function notifyAuthSessionChanged(reason: AuthSessionChangeReason) {
+  if (typeof window === "undefined") return;
+
+  window.dispatchEvent(
+    new CustomEvent(AUTH_SESSION_CHANGED_EVENT, {
+      detail: { reason },
+    }),
+  );
+}
+
+function getRawStoredAuthUser(): AuthUser | null {
   if (typeof window === "undefined") return null;
 
   const raw = localStorage.getItem(AUTH_USER_KEY);
@@ -36,32 +53,134 @@ export function getStoredAuthUser(): AuthUser | null {
   }
 }
 
+function getRawStoredAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(AUTH_TOKEN_KEY);
+}
+
+export function getStoredAuthSession() {
+  const user = getRawStoredAuthUser();
+  const accessToken = getRawStoredAccessToken();
+
+  if (!user || !accessToken) {
+    return null;
+  }
+
+  return { user, accessToken };
+}
+
+export function getStoredAuthSnapshot() {
+  if (typeof window === "undefined") {
+    return "server";
+  }
+
+  return JSON.stringify({
+    user: localStorage.getItem(AUTH_USER_KEY),
+    accessToken: localStorage.getItem(AUTH_TOKEN_KEY),
+  });
+}
+
+export function getStoredAuthUser(): AuthUser | null {
+  return getStoredAuthSession()?.user ?? null;
+}
+
 export function setStoredAuthUser(user: AuthUser) {
   if (typeof window === "undefined") return;
+
+  if (!getRawStoredAccessToken()) {
+    clearStoredAuth("logout");
+    return;
+  }
+
   localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  notifyAuthSessionChanged("user-updated");
 }
 
 export function clearStoredAuthUser() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(AUTH_USER_KEY);
+  notifyAuthSessionChanged("logout");
 }
 
 export function getStoredAccessToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(AUTH_TOKEN_KEY);
+  return getStoredAuthSession()?.accessToken ?? null;
 }
 
 export function setStoredAccessToken(token: string) {
   if (typeof window === "undefined") return;
   localStorage.setItem(AUTH_TOKEN_KEY, token);
+  notifyAuthSessionChanged("login");
+}
+
+export function setStoredAuthSession(user: AuthUser, accessToken: string) {
+  if (typeof window === "undefined") return;
+
+  localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  localStorage.setItem(AUTH_TOKEN_KEY, accessToken);
+  notifyAuthSessionChanged("login");
 }
 
 export function clearStoredAccessToken() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(AUTH_TOKEN_KEY);
+  notifyAuthSessionChanged("logout");
 }
 
-export function clearStoredAuth() {
-  clearStoredAuthUser();
-  clearStoredAccessToken();
+export function clearStoredAuth(reason: AuthSessionChangeReason = "logout") {
+  if (typeof window === "undefined") return;
+
+  localStorage.removeItem(AUTH_USER_KEY);
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  notifyAuthSessionChanged(reason);
+}
+
+export function expireStoredAuthSession() {
+  clearStoredAuth("session-expired");
+}
+
+export function subscribeToAuthSessionChanges(callback: () => void) {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  function handleStorage(event: StorageEvent) {
+    if (
+      event.key === AUTH_USER_KEY ||
+      event.key === AUTH_TOKEN_KEY ||
+      event.key === null
+    ) {
+      callback();
+    }
+  }
+
+  function handleSameTabChange() {
+    callback();
+  }
+
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(AUTH_SESSION_CHANGED_EVENT, handleSameTabChange);
+
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, handleSameTabChange);
+  };
+}
+
+export function isAuthSessionError(error: unknown) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
+  const normalizedMessage = message.toLowerCase();
+
+  return (
+    normalizedMessage.includes("unauthorized") ||
+    normalizedMessage.includes("auth") ||
+    normalizedMessage.includes("token") ||
+    normalizedMessage.includes("jwt") ||
+    normalizedMessage.includes("expired") ||
+    normalizedMessage.includes("invalid")
+  );
 }

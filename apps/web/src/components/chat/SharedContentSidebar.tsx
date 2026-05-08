@@ -19,8 +19,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { apiFetch, apiUrl } from "@/lib/api";
-import { getStoredAccessToken } from "@/lib/auth-storage";
+import { apiFetch, authenticatedFetch } from "@/lib/api";
 
 type SharedContentTab = "media" | "files" | "audio";
 
@@ -131,14 +130,7 @@ function matchesQuery(message: SharedMessage, query: string) {
 }
 
 async function fetchMediaBlob(url: string) {
-  const token = getStoredAccessToken();
-  const response = await fetch(apiUrl(url), {
-    headers: token
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : undefined,
-  });
+  const response = await authenticatedFetch(url);
 
   if (!response.ok) {
     throw new Error("Could not load shared content.");

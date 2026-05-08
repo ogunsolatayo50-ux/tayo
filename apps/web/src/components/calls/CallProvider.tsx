@@ -6,6 +6,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { io, Socket } from "socket.io-client";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { API_BASE_URL, apiFetch } from "@/lib/api";
+import {
+  expireStoredAuthSession,
+  isAuthSessionError,
+} from "@/lib/auth-storage";
 
 type CallType = "voice" | "video";
 
@@ -216,6 +220,14 @@ export default function CallProvider({ children }: CallProviderProps) {
     });
 
     socketRef.current = socket;
+
+    socket.on("connect_error", (error) => {
+      if (isAuthSessionError(error)) {
+        expireStoredAuthSession();
+        socket.disconnect();
+      }
+    });
+
     socket.emit("registerUser");
 
     socket.on("call:ring", (payload: CallSignalPayload) => {
@@ -287,6 +299,7 @@ export default function CallProvider({ children }: CallProviderProps) {
     });
 
     return () => {
+      socket.off("connect_error");
       socket.off("call:ring");
       socket.off("call:offer");
       socket.off("call:answer");

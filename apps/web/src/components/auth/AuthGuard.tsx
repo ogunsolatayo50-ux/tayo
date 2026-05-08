@@ -14,19 +14,19 @@ export default function AuthGuard({
   redirectTo = "/login",
 }: AuthGuardProps) {
   const router = useRouter();
-  const { user, isReady } = useAuth();
+  const { user, accessToken, isReady } = useAuth();
 
   useEffect(() => {
-    if (isReady && !user) {
+    if (isReady && (!user || !accessToken)) {
       router.push(redirectTo);
     }
-  }, [isReady, user, router, redirectTo]);
+  }, [accessToken, isReady, user, router, redirectTo]);
 
   if (!isReady) {
     return null;
   }
 
-  if (!user) {
+  if (!user || !accessToken) {
     return null;
   }
 

@@ -5,11 +5,26 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  ProfilePhotoPrivacyService,
+  ProfilePhotoPrivacyUser,
+} from '../users/profile-photo-privacy.service';
 import { CreateChatDto } from './dto/create-chat.dto';
+
+type ChatWithMemberUsers = {
+  members: Array<{
+    user: ProfilePhotoPrivacyUser;
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
+};
 
 @Injectable()
 export class ChatsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly profilePhotoPrivacy: ProfilePhotoPrivacyService,
+  ) {}
 
   private chatInclude() {
     return {
@@ -22,11 +37,68 @@ export class ChatsService {
               phoneNumber: true,
               avatarUrl: true,
               createdAt: true,
+              settings: {
+                select: {
+                  profilePhotoPrivacy: true,
+                },
+              },
             },
           },
         },
       },
     };
+  }
+
+  private async filterChatAvatarsForViewer<T extends ChatWithMemberUsers>(
+    chat: T,
+    viewerUserId: string,
+  ): Promise<T> {
+    const users = chat.members.map((member) => member.user);
+    const filteredUsers = await this.profilePhotoPrivacy.filterUsersForViewer(
+      viewerUserId,
+      users,
+    );
+    const usersById = new Map(filteredUsers.map((user) => [user.id, user]));
+
+    return {
+      ...chat,
+      members: chat.members.map((member) => ({
+        ...member,
+        user: usersById.get(member.user.id) ?? member.user,
+      })),
+    } as T;
+  }
+
+  private async filterChatsAvatarsForViewer<T extends ChatWithMemberUsers>(
+    chats: T[],
+    viewerUserId: string,
+  ): Promise<T[]> {
+    const usersById = new Map<string, ProfilePhotoPrivacyUser>();
+
+    for (const chat of chats) {
+      for (const member of chat.members) {
+        usersById.set(member.user.id, member.user);
+      }
+    }
+
+    const filteredUsers = await this.profilePhotoPrivacy.filterUsersForViewer(
+      viewerUserId,
+      [...usersById.values()],
+    );
+    const filteredUsersById = new Map(
+      filteredUsers.map((user) => [user.id, user]),
+    );
+
+    return chats.map(
+      (chat) =>
+        ({
+          ...chat,
+          members: chat.members.map((member) => ({
+            ...member,
+            user: filteredUsersById.get(member.user.id) ?? member.user,
+          })),
+        }) as T,
+    );
   }
 
   async create(dto: CreateChatDto, currentUserId: string) {
@@ -94,11 +166,14 @@ export class ChatsService {
       });
 
       if (existingDirectChat) {
-        return existingDirectChat;
+        return this.filterChatAvatarsForViewer(
+          existingDirectChat,
+          currentUserId,
+        );
       }
     }
 
-    return this.prisma.chat.create({
+    const chat = await this.prisma.chat.create({
       data: {
         name: dto.name.trim(),
         isGroup: dto.isGroup ?? false,
@@ -110,10 +185,12 @@ export class ChatsService {
       },
       include: this.chatInclude(),
     });
+
+    return this.filterChatAvatarsForViewer(chat, currentUserId);
   }
 
   async findAllForUser(currentUserId: string) {
-    return this.prisma.chat.findMany({
+    const chats = await this.prisma.chat.findMany({
       where: {
         members: {
           some: {
@@ -126,6 +203,8 @@ export class ChatsService {
       },
       include: this.chatInclude(),
     });
+
+    return this.filterChatsAvatarsForViewer(chats, currentUserId);
   }
 
   async findOneForUser(chatId: string, currentUserId: string) {
@@ -145,7 +224,7 @@ export class ChatsService {
       throw new NotFoundException('Chat not found.');
     }
 
-    return chat;
+    return this.filterChatAvatarsForViewer(chat, currentUserId);
   }
 
   async assertUserIsChatMember(chatId: string, userId: string) {

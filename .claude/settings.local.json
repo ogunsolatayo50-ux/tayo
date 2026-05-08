@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\" -Force)",
+      "Bash(Select-Object Name, FullName)",
+      "Bash(npx tsc *)",
+      "Bash(npx prisma *)",
+      "Bash(echo \"Exit: $?\")"
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatsService } from '../chats/chats.service';
 import { MediaStorageService } from '../media/media-storage.service';
+import { ProfilePhotoPrivacyService } from '../users/profile-photo-privacy.service';
 import { MessagesGateway } from './gateway/messages.gateway';
 import { MessagesService } from './messages.service';
 
@@ -58,6 +59,7 @@ function createService() {
     chatsService,
     messagesGateway,
     mediaStorageService,
+    new ProfilePhotoPrivacyService(prisma),
   );
 
   return {
@@ -88,6 +90,9 @@ function createDeleteService(options?: { cleanupFails?: boolean }) {
     .fn<Promise<typeof deletedMessage>, [MessageUpdateArg]>()
     .mockResolvedValue(deletedMessage);
   const prisma = {
+    chatMember: {
+      findMany: jest.fn().mockResolvedValue([{ userId: 'user-1' }]),
+    },
     message: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'message-1',
@@ -105,7 +110,7 @@ function createDeleteService(options?: { cleanupFails?: boolean }) {
   } as unknown as ChatsService;
 
   const messagesGateway = {
-    emitMessageUpdated: jest.fn(),
+    emitMessageUpdatedToUser: jest.fn(),
   } as unknown as MessagesGateway;
 
   const mediaStorageService = {
@@ -117,6 +122,7 @@ function createDeleteService(options?: { cleanupFails?: boolean }) {
     chatsService,
     messagesGateway,
     mediaStorageService,
+    new ProfilePhotoPrivacyService(prisma),
   );
 
   return {
@@ -228,5 +234,88 @@ describe('MessagesService', () => {
       expect.any(Error),
     );
     consoleError.mockRestore();
+  });
+
+  it('filters reaction user avatars for paginated message payloads', async () => {
+    const assertUserIsChatMember = jest.fn().mockResolvedValue(undefined);
+    const chatMemberFindMany = jest.fn().mockResolvedValue([
+      {
+        chat: {
+          members: [{ userId: 'user-contact' }],
+        },
+      },
+    ]);
+    const prisma = {
+      chatMember: {
+        findMany: chatMemberFindMany,
+      },
+      message: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'message-1',
+            chatId: 'chat-1',
+            content: 'Hello',
+            reactions: [
+              {
+                id: 'reaction-contact',
+                userId: 'user-contact',
+                emoji: '👍',
+                user: {
+                  id: 'user-contact',
+                  fullName: 'Contact User',
+                  avatarUrl: 'http://localhost:4000/uploads/contact.webp',
+                  settings: {
+                    profilePhotoPrivacy: 'contacts',
+                  },
+                },
+              },
+              {
+                id: 'reaction-nobody',
+                userId: 'user-nobody',
+                emoji: '❤️',
+                user: {
+                  id: 'user-nobody',
+                  fullName: 'Nobody User',
+                  avatarUrl: 'http://localhost:4000/uploads/nobody.webp',
+                  settings: {
+                    profilePhotoPrivacy: 'nobody',
+                  },
+                },
+              },
+            ],
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+    const service = new MessagesService(
+      prisma,
+      { assertUserIsChatMember } as unknown as ChatsService,
+      {} as unknown as MessagesGateway,
+      {} as unknown as MediaStorageService,
+      new ProfilePhotoPrivacyService(prisma),
+    );
+
+    const result = await service.findByChatPaginated({
+      chatId: 'chat-1',
+      currentUserId: 'viewer-1',
+    });
+
+    expect(result.messages[0].reactions).toMatchObject([
+      {
+        user: {
+          id: 'user-contact',
+          avatarUrl: 'http://localhost:4000/uploads/contact.webp',
+        },
+      },
+      {
+        user: {
+          id: 'user-nobody',
+          avatarUrl: null,
+        },
+      },
+    ]);
+    result.messages[0].reactions?.forEach((reaction) => {
+      expect(reaction.user).not.toHaveProperty('settings');
+    });
   });
 });

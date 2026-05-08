@@ -140,6 +140,7 @@ Public avatar storage:
 - `ServeStaticModule` exposes `process.cwd()/uploads` at `/uploads`.
 - Avatar URLs are built from backend `PUBLIC_UPLOADS_BASE_URL`, defaulting to `http://localhost:4000/uploads`.
 - `MAX_AVATAR_UPLOAD_MB` controls the avatar upload size limit and defaults to `5`.
+- `profilePhotoPrivacy` is enforced by filtering `avatarUrl` from app responses. Return `avatarUrl: null` when hidden, and keep `/users/me` and other self-facing profile/avatar flows unfiltered. `contacts` means users who share at least one direct or group chat. This does not make already-known public `/uploads` URLs private; old copied avatar URLs remain fetchable because avatars are still public static files.
 
 Private message/story media:
 

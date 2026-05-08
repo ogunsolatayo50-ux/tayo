@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 import { UpdateUserSettingsDto } from './dto/update-user-settings.dto';
+import { ProfilePhotoPrivacyService } from './profile-photo-privacy.service';
 
 type PushSubscriptionInput = {
   endpoint?: string;
@@ -19,6 +20,7 @@ type PushSubscriptionInput = {
 };
 
 type FindUsersInput = {
+  viewerUserId: string;
   query?: string;
   limit?: string;
   cursor?: string;
@@ -31,6 +33,11 @@ const USER_DISCOVERY_SELECT = {
   username: true,
   bio: true,
   avatarUrl: true,
+  settings: {
+    select: {
+      profilePhotoPrivacy: true,
+    },
+  },
 } satisfies Prisma.UserSelect;
 
 type UserDiscoveryResult = Prisma.UserGetPayload<{
@@ -42,7 +49,10 @@ const MAX_USER_DISCOVERY_LIMIT = 50;
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly profilePhotoPrivacy: ProfilePhotoPrivacyService,
+  ) {}
 
   async create(createUserDto: CreateUserDto) {
     return this.prisma.user.create({
@@ -55,7 +65,7 @@ export class UsersService {
     });
   }
 
-  async findAll(input: FindUsersInput = {}) {
+  async findAll(input: FindUsersInput) {
     const query = input.query?.trim();
     const requestedLimit = Number(input.limit);
     const limit =
@@ -86,7 +96,10 @@ export class UsersService {
     });
 
     const hasMore = users.length > limit;
-    const items = hasMore ? users.slice(0, limit) : users;
+    const items = await this.profilePhotoPrivacy.filterUsersForViewer(
+      input.viewerUserId,
+      hasMore ? users.slice(0, limit) : users,
+    );
     const lastItem = items[items.length - 1];
 
     return {
@@ -96,7 +109,7 @@ export class UsersService {
     };
   }
 
-  async findByPhone(phoneNumber: string) {
+  async findByPhone(phoneNumber: string, viewerUserId: string) {
     const user = await this.prisma.user.findUnique({
       where: { phoneNumber },
       select: USER_DISCOVERY_SELECT,
@@ -104,7 +117,7 @@ export class UsersService {
 
     if (!user) throw new NotFoundException('User not found.');
 
-    return user;
+    return this.profilePhotoPrivacy.filterUserForViewer(viewerUserId, user);
   }
 
   async findById(userId: string) {

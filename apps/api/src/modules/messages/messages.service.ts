@@ -10,12 +10,24 @@ import {
   MediaStorageService,
   UploadedMediaFile,
 } from '../media/media-storage.service';
+import {
+  ProfilePhotoPrivacyService,
+  ProfilePhotoPrivacyUser,
+} from '../users/profile-photo-privacy.service';
 import { CreateMessageDto } from './dto/create-message.dto';
 import { MessagesGateway } from './gateway/messages.gateway';
 
 type CreateMessagePayload = CreateMessageDto & {
   sender: string;
   senderId: string;
+};
+
+type MessageWithReactionUsers = {
+  reactions?: Array<{
+    user?: ProfilePhotoPrivacyUser | null;
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
 };
 
 @Injectable()
@@ -25,6 +37,7 @@ export class MessagesService {
     private readonly chatsService: ChatsService,
     private readonly messagesGateway: MessagesGateway,
     private readonly mediaStorageService: MediaStorageService,
+    private readonly profilePhotoPrivacy: ProfilePhotoPrivacyService,
   ) {}
 
   private messageInclude() {
@@ -36,6 +49,11 @@ export class MessagesService {
               id: true,
               fullName: true,
               avatarUrl: true,
+              settings: {
+                select: {
+                  profilePhotoPrivacy: true,
+                },
+              },
             },
           },
         },
@@ -119,6 +137,169 @@ export class MessagesService {
     });
   }
 
+  private async filterMessageReactionAvatarsForViewer<
+    T extends MessageWithReactionUsers | null,
+  >(viewerUserId: string, message: T): Promise<T> {
+    if (!message?.reactions?.length) {
+      return message;
+    }
+
+    const reactionUsers = message.reactions
+      .map((reaction) => reaction.user)
+      .filter((user): user is ProfilePhotoPrivacyUser => Boolean(user));
+
+    const filteredUsers = await this.profilePhotoPrivacy.filterUsersForViewer(
+      viewerUserId,
+      reactionUsers,
+    );
+    const usersById = new Map(filteredUsers.map((user) => [user.id, user]));
+
+    return {
+      ...message,
+      reactions: message.reactions.map((reaction) => ({
+        ...reaction,
+        user: reaction.user
+          ? (usersById.get(reaction.user.id) ?? reaction.user)
+          : reaction.user,
+      })),
+    } as T;
+  }
+
+  private async filterMessagesReactionAvatarsForViewer<
+    T extends MessageWithReactionUsers,
+  >(viewerUserId: string, messages: T[]): Promise<T[]> {
+    const reactionUsersById = new Map<string, ProfilePhotoPrivacyUser>();
+
+    for (const message of messages) {
+      for (const reaction of message.reactions ?? []) {
+        if (reaction.user) {
+          reactionUsersById.set(reaction.user.id, reaction.user);
+        }
+      }
+    }
+
+    const filteredUsers = await this.profilePhotoPrivacy.filterUsersForViewer(
+      viewerUserId,
+      [...reactionUsersById.values()],
+    );
+    const filteredUsersById = new Map(
+      filteredUsers.map((user) => [user.id, user]),
+    );
+
+    return messages.map(
+      (message) =>
+        ({
+          ...message,
+          reactions: message.reactions?.map((reaction) => ({
+            ...reaction,
+            user: reaction.user
+              ? (filteredUsersById.get(reaction.user.id) ?? reaction.user)
+              : reaction.user,
+          })),
+        }) as T,
+    );
+  }
+
+  private stripReactionAvatarsForBroadcast<T extends MessageWithReactionUsers>(
+    message: T | null,
+  ) {
+    if (!message?.reactions?.length) {
+      return message;
+    }
+
+    return {
+      ...message,
+      reactions: message.reactions.map((reaction) => ({
+        ...reaction,
+        user: reaction.user
+          ? {
+              id: reaction.user.id,
+              fullName: reaction.user.fullName,
+              avatarUrl: null,
+            }
+          : reaction.user,
+      })),
+    };
+  }
+
+  private async getChatMemberUserIds(chatId: string) {
+    const members = await this.prisma.chatMember.findMany({
+      where: {
+        chatId,
+      },
+      select: {
+        userId: true,
+      },
+    });
+
+    return members.map((member) => member.userId);
+  }
+
+  private async emitMessagesSeenForViewers(
+    chatId: string,
+    messages: MessageWithReactionUsers[],
+  ) {
+    const memberUserIds = await this.getChatMemberUserIds(chatId);
+
+    await Promise.all(
+      memberUserIds.map(async (userId) => {
+        const safeMessages = await this.filterMessagesReactionAvatarsForViewer(
+          userId,
+          messages,
+        );
+
+        this.messagesGateway.emitMessagesSeenToUser(userId, safeMessages);
+      }),
+    );
+  }
+
+  private async emitMessageUpdatedForViewers(
+    chatId: string,
+    message: MessageWithReactionUsers | null,
+  ) {
+    if (!message) {
+      return;
+    }
+
+    const memberUserIds = await this.getChatMemberUserIds(chatId);
+
+    await Promise.all(
+      memberUserIds.map(async (userId) => {
+        const safeMessage = await this.filterMessageReactionAvatarsForViewer(
+          userId,
+          message,
+        );
+
+        this.messagesGateway.emitMessageUpdatedToUser(userId, safeMessage);
+      }),
+    );
+  }
+
+  private async emitMessageReactionsUpdatedForViewers(
+    chatId: string,
+    message: MessageWithReactionUsers | null,
+  ) {
+    if (!message) {
+      return;
+    }
+
+    const memberUserIds = await this.getChatMemberUserIds(chatId);
+
+    await Promise.all(
+      memberUserIds.map(async (userId) => {
+        const safeMessage = await this.filterMessageReactionAvatarsForViewer(
+          userId,
+          message,
+        );
+
+        this.messagesGateway.emitMessageReactionsUpdatedToUser(
+          userId,
+          safeMessage,
+        );
+      }),
+    );
+  }
+
   async create(dto: CreateMessagePayload) {
     if (!dto.chatId) {
       throw new BadRequestException('Chat ID is required.');
@@ -157,14 +338,19 @@ export class MessagesService {
     });
 
     const message = await this.getMessageWithRelations(createdMessage.id);
+    const safeMessageForSender =
+      await this.filterMessageReactionAvatarsForViewer(dto.senderId, message);
 
     await this.chatsService.updateLastMessage(
       dto.chatId,
       messageType === 'call' ? dto.content.trim() : 'New message',
     );
-    this.messagesGateway.emitNewMessage(dto.chatId, message);
+    this.messagesGateway.emitNewMessage(
+      dto.chatId,
+      this.stripReactionAvatarsForBroadcast(message),
+    );
 
-    return message;
+    return safeMessageForSender;
   }
 
   async createFileMessage(data: {
@@ -233,6 +419,8 @@ export class MessagesService {
     });
 
     const message = await this.getMessageWithRelations(createdMessage.id);
+    const safeMessageForSender =
+      await this.filterMessageReactionAvatarsForViewer(data.senderId, message);
 
     await this.chatsService.updateLastMessage(
       data.chatId,
@@ -242,9 +430,12 @@ export class MessagesService {
       }),
     );
 
-    this.messagesGateway.emitNewMessage(data.chatId, message);
+    this.messagesGateway.emitNewMessage(
+      data.chatId,
+      this.stripReactionAvatarsForBroadcast(message),
+    );
 
-    return message;
+    return safeMessageForSender;
   }
 
   async findByChatPaginated(data: {
@@ -282,7 +473,10 @@ export class MessagesService {
 
     const hasMore = messages.length > take;
     const pageItems = hasMore ? messages.slice(0, take) : messages;
-    const orderedMessages = pageItems.reverse();
+    const orderedMessages = await this.filterMessagesReactionAvatarsForViewer(
+      data.currentUserId,
+      pageItems.reverse(),
+    );
 
     return {
       messages: orderedMessages,
@@ -356,10 +550,16 @@ export class MessagesService {
       },
     });
 
-    this.messagesGateway.emitMessagesSeen(chatId, updatedMessages);
+    const safeUpdatedMessages =
+      await this.filterMessagesReactionAvatarsForViewer(
+        currentUserId,
+        updatedMessages,
+      );
+
+    await this.emitMessagesSeenForViewers(chatId, updatedMessages);
     this.messagesGateway.emitMessageReceiptsUpdated(chatId, receipts);
 
-    return updatedMessages;
+    return safeUpdatedMessages;
   }
 
   async findSavedMessages(currentUserId: string) {
@@ -389,12 +589,17 @@ export class MessagesService {
       },
     });
 
-    return {
-      messages: savedMessages.map((savedMessage) => ({
+    const messages = await this.filterMessagesReactionAvatarsForViewer(
+      currentUserId,
+      savedMessages.map((savedMessage) => ({
         ...savedMessage.message,
         chatName: savedMessage.message.chat.name,
         savedAt: savedMessage.createdAt,
       })),
+    );
+
+    return {
+      messages,
     };
   }
 
@@ -441,7 +646,10 @@ export class MessagesService {
       },
     });
 
-    return this.getMessageWithRelations(data.messageId);
+    return this.filterMessageReactionAvatarsForViewer(
+      data.currentUserId,
+      await this.getMessageWithRelations(data.messageId),
+    );
   }
 
   async unsaveMessage(data: { messageId: string; currentUserId: string }) {
@@ -475,7 +683,10 @@ export class MessagesService {
       },
     });
 
-    return this.getMessageWithRelations(data.messageId);
+    return this.filterMessageReactionAvatarsForViewer(
+      data.currentUserId,
+      await this.getMessageWithRelations(data.messageId),
+    );
   }
 
   async editMessage(data: {
@@ -536,9 +747,14 @@ export class MessagesService {
       include: this.messageInclude(),
     });
 
-    this.messagesGateway.emitMessageUpdated(message.chatId, updatedMessage);
+    const safeUpdatedMessage = await this.filterMessageReactionAvatarsForViewer(
+      data.currentUserId,
+      updatedMessage,
+    );
 
-    return updatedMessage;
+    await this.emitMessageUpdatedForViewers(message.chatId, updatedMessage);
+
+    return safeUpdatedMessage;
   }
 
   async deleteMessage(data: { messageId: string; currentUserId: string }) {
@@ -580,7 +796,10 @@ export class MessagesService {
         include: this.messageInclude(),
       });
 
-      return alreadyDeletedMessage;
+      return this.filterMessageReactionAvatarsForViewer(
+        data.currentUserId,
+        alreadyDeletedMessage,
+      );
     }
 
     const deletedMessage = await this.prisma.message.update({
@@ -613,9 +832,14 @@ export class MessagesService {
       }
     }
 
-    this.messagesGateway.emitMessageUpdated(message.chatId, deletedMessage);
+    const safeDeletedMessage = await this.filterMessageReactionAvatarsForViewer(
+      data.currentUserId,
+      deletedMessage,
+    );
 
-    return deletedMessage;
+    await this.emitMessageUpdatedForViewers(message.chatId, deletedMessage);
+
+    return safeDeletedMessage;
   }
 
   async addReaction(data: {
@@ -678,12 +902,17 @@ export class MessagesService {
       include: this.messageInclude(),
     });
 
-    this.messagesGateway.emitMessageReactionsUpdated(
+    const safeUpdatedMessage = await this.filterMessageReactionAvatarsForViewer(
+      data.currentUserId,
+      updatedMessage,
+    );
+
+    await this.emitMessageReactionsUpdatedForViewers(
       message.chatId,
       updatedMessage,
     );
 
-    return updatedMessage;
+    return safeUpdatedMessage;
   }
 
   async removeReaction(data: {
@@ -733,11 +962,16 @@ export class MessagesService {
       include: this.messageInclude(),
     });
 
-    this.messagesGateway.emitMessageReactionsUpdated(
+    const safeUpdatedMessage = await this.filterMessageReactionAvatarsForViewer(
+      data.currentUserId,
+      updatedMessage,
+    );
+
+    await this.emitMessageReactionsUpdatedForViewers(
       message.chatId,
       updatedMessage,
     );
 
-    return updatedMessage;
+    return safeUpdatedMessage;
   }
 }

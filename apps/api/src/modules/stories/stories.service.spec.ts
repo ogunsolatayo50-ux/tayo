@@ -1,5 +1,6 @@
 import { PrismaService } from '../../prisma/prisma.service';
 import { MediaStorageService } from '../media/media-storage.service';
+import { ProfilePhotoPrivacyService } from '../users/profile-photo-privacy.service';
 import { StoriesService } from './stories.service';
 
 type StoryUpdateArg = {
@@ -34,7 +35,11 @@ function createService() {
     storeStoryImage,
   } as unknown as MediaStorageService;
 
-  const service = new StoriesService(prisma, mediaStorageService);
+  const service = new StoriesService(
+    prisma,
+    mediaStorageService,
+    new ProfilePhotoPrivacyService(prisma),
+  );
 
   return {
     dbError,
@@ -76,7 +81,11 @@ function createDeleteService(options?: { cleanupFails?: boolean }) {
     deleteStoryFileBestEffort,
   } as unknown as MediaStorageService;
 
-  const service = new StoriesService(prisma, mediaStorageService);
+  const service = new StoriesService(
+    prisma,
+    mediaStorageService,
+    new ProfilePhotoPrivacyService(prisma),
+  );
 
   return {
     deletedStory,
@@ -172,5 +181,107 @@ describe('StoriesService', () => {
       expect.any(Error),
     );
     consoleError.mockRestore();
+  });
+
+  it('filters story owner avatars by profile photo privacy', async () => {
+    const chatMemberFindMany = jest
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          chat: {
+            members: [{ userId: 'viewer-1' }, { userId: 'user-contact' }],
+          },
+        },
+        {
+          chat: {
+            members: [{ userId: 'viewer-1' }, { userId: 'user-nobody' }],
+          },
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          chat: {
+            members: [{ userId: 'user-contact' }],
+          },
+        },
+      ]);
+    const prisma = {
+      chatMember: {
+        findMany: chatMemberFindMany,
+      },
+      story: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'story-contact',
+            ownerId: 'user-contact',
+            mediaUrl: '/media/stories/story-contact.webp',
+            mediaType: 'image',
+            mimeType: 'image/webp',
+            fileName: 'contact.webp',
+            size: 123,
+            caption: null,
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+            expiresAt: new Date('2026-01-02T00:00:00.000Z'),
+            owner: {
+              id: 'user-contact',
+              fullName: 'Contact User',
+              avatarUrl: 'http://localhost:4000/uploads/contact.webp',
+              settings: {
+                profileFrameStyle: 'circle',
+                profilePhotoPrivacy: 'contacts',
+              },
+            },
+            views: [],
+          },
+          {
+            id: 'story-nobody',
+            ownerId: 'user-nobody',
+            mediaUrl: '/media/stories/story-nobody.webp',
+            mediaType: 'image',
+            mimeType: 'image/webp',
+            fileName: 'nobody.webp',
+            size: 123,
+            caption: null,
+            createdAt: new Date('2026-01-01T00:00:01.000Z'),
+            expiresAt: new Date('2026-01-02T00:00:00.000Z'),
+            owner: {
+              id: 'user-nobody',
+              fullName: 'Nobody User',
+              avatarUrl: 'http://localhost:4000/uploads/nobody.webp',
+              settings: {
+                profileFrameStyle: 'curved-square',
+                profilePhotoPrivacy: 'nobody',
+              },
+            },
+            views: [],
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+    const service = new StoriesService(
+      prisma,
+      {} as unknown as MediaStorageService,
+      new ProfilePhotoPrivacyService(prisma),
+    );
+
+    const result = await service.findForUser('viewer-1');
+
+    const contactGroup = result.groups.find(
+      (group) => group.owner.id === 'user-contact',
+    );
+    const nobodyGroup = result.groups.find(
+      (group) => group.owner.id === 'user-nobody',
+    );
+
+    expect(contactGroup?.owner.avatarUrl).toBe(
+      'http://localhost:4000/uploads/contact.webp',
+    );
+    expect(contactGroup?.owner.settings).toEqual({
+      profileFrameStyle: 'circle',
+    });
+    expect(nobodyGroup?.owner.avatarUrl).toBeNull();
+    expect(nobodyGroup?.owner.settings).toEqual({
+      profileFrameStyle: 'curved-square',
+    });
   });
 });

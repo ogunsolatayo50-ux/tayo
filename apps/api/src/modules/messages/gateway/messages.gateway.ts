@@ -624,12 +624,26 @@ export class MessagesGateway
     this.server.to(chatId).emit('messagesSeen', messages);
   }
 
+  emitMessagesSeenToUser(userId: string, messages: unknown[]) {
+    this.server.to(this.getUserRoom(userId)).emit('messagesSeen', messages);
+  }
+
   emitMessageReactionsUpdated(chatId: string, message: unknown) {
     this.server.to(chatId).emit('messageReactionsUpdated', message);
   }
 
+  emitMessageReactionsUpdatedToUser(userId: string, message: unknown) {
+    this.server
+      .to(this.getUserRoom(userId))
+      .emit('messageReactionsUpdated', message);
+  }
+
   emitMessageUpdated(chatId: string, message: unknown) {
     this.server.to(chatId).emit('messageUpdated', message);
+  }
+
+  emitMessageUpdatedToUser(userId: string, message: unknown) {
+    this.server.to(this.getUserRoom(userId)).emit('messageUpdated', message);
   }
 
   emitMessageReceiptsUpdated(chatId: string, receipts: unknown[]) {

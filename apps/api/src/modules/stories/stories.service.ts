@@ -9,6 +9,7 @@ import {
   MediaStorageService,
   UploadedMediaFile,
 } from '../media/media-storage.service';
+import { ProfilePhotoPrivacyService } from '../users/profile-photo-privacy.service';
 
 const STORY_EXPIRY_HOURS = 24;
 const MAX_CAPTION_LENGTH = 280;
@@ -19,6 +20,7 @@ export class StoriesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mediaStorageService: MediaStorageService,
+    private readonly profilePhotoPrivacy: ProfilePhotoPrivacyService,
   ) {}
 
   async findForUser(currentUserId: string) {
@@ -47,6 +49,7 @@ export class StoriesService {
             settings: {
               select: {
                 profileFrameStyle: true,
+                profilePhotoPrivacy: true,
               },
             },
           },
@@ -70,11 +73,19 @@ export class StoriesService {
         groups.get(story.ownerId) ??
         this.createEmptyGroup({
           owner: {
-            ...story.owner,
-            settings: {
-              profileFrameStyle:
-                story.owner.settings?.profileFrameStyle ?? DEFAULT_FRAME_STYLE,
-            },
+            ...(await this.profilePhotoPrivacy.filterUserForViewer(
+              currentUserId,
+              {
+                ...story.owner,
+                settings: {
+                  profileFrameStyle:
+                    story.owner.settings?.profileFrameStyle ??
+                    DEFAULT_FRAME_STYLE,
+                  profilePhotoPrivacy:
+                    story.owner.settings?.profilePhotoPrivacy ?? 'everyone',
+                },
+              },
+            )),
           },
           currentUserId,
         });
@@ -249,6 +260,7 @@ export class StoriesService {
       avatarUrl: string | null;
       settings: {
         profileFrameStyle: string;
+        profilePhotoPrivacy?: string | null;
       } | null;
     };
     currentUserId: string;

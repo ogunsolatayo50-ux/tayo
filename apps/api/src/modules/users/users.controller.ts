@@ -117,17 +117,26 @@ export class UsersController {
   @UseGuards(AuthGuard('jwt'))
   @Get()
   async findAll(
+    @Req() req: AuthenticatedRequest,
     @Query('query') query?: string,
     @Query('limit') limit?: string,
     @Query('cursor') cursor?: string,
   ) {
-    return this.usersService.findAll({ query, limit, cursor });
+    return this.usersService.findAll({
+      viewerUserId: req.user.userId,
+      query,
+      limit,
+      cursor,
+    });
   }
 
   @UseGuards(AuthGuard('jwt'))
   @Get('phone/:phoneNumber')
-  async findByPhone(@Param('phoneNumber') phoneNumber: string) {
-    return this.usersService.findByPhone(phoneNumber);
+  async findByPhone(
+    @Param('phoneNumber') phoneNumber: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.usersService.findByPhone(phoneNumber, req.user.userId);
   }
 
   @UseGuards(AuthGuard('jwt'))

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -8,6 +9,21 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 type CallType = 'voice' | 'video';
 type ActiveCallStatus = 'ringing' | 'accepted';
+type CallSessionStatus =
+  | ActiveCallStatus
+  | 'cancelled'
+  | 'ended'
+  | 'expired'
+  | 'rejected';
+
+export type CallSignalEventName =
+  | 'call:ring'
+  | 'call:offer'
+  | 'call:answer'
+  | 'call:ice-candidate'
+  | 'call:accept'
+  | 'call:reject'
+  | 'call:end';
 
 type CreateCallSessionInput = {
   callId?: string;
@@ -33,7 +49,7 @@ type CallSessionRecord = {
 };
 
 type CallSessionDelegate = {
-  upsert(args: unknown): Promise<CallSessionRecord>;
+  create(args: unknown): Promise<CallSessionRecord>;
   findUnique(args: unknown): Promise<CallSessionRecord | null>;
   update(args: unknown): Promise<CallSessionRecord>;
 };
@@ -43,6 +59,18 @@ type PrismaWithCallSession = PrismaService & {
 };
 
 const ACTIVE_CALL_STATUSES: ActiveCallStatus[] = ['ringing', 'accepted'];
+const SIGNALABLE_STATUSES_BY_EVENT: Record<
+  CallSignalEventName,
+  readonly CallSessionStatus[]
+> = {
+  'call:ring': ['ringing'],
+  'call:offer': ['ringing', 'accepted'],
+  'call:accept': ['accepted'],
+  'call:answer': ['accepted'],
+  'call:ice-candidate': ['accepted'],
+  'call:reject': ['ringing', 'accepted'],
+  'call:end': ['ringing', 'accepted'],
+};
 
 @Injectable()
 export class CallsService {
@@ -54,6 +82,81 @@ export class CallsService {
 
   private getExpiresAt() {
     return new Date(Date.now() + 60 * 1000);
+  }
+
+  private isActiveStatus(status: string): status is ActiveCallStatus {
+    return ACTIVE_CALL_STATUSES.includes(status as ActiveCallStatus);
+  }
+
+  private async expireIfNeeded(session: CallSessionRecord) {
+    if (
+      !this.isActiveStatus(session.status) ||
+      session.expiresAt > new Date()
+    ) {
+      return session;
+    }
+
+    return this.callSessions.update({
+      where: {
+        callId: session.callId,
+      },
+      data: {
+        status: 'expired',
+        endedAt: new Date(),
+      },
+    });
+  }
+
+  private assertParticipant(session: CallSessionRecord, currentUserId: string) {
+    if (
+      session.callerId !== currentUserId &&
+      session.receiverId !== currentUserId
+    ) {
+      throw new ForbiddenException('You are not a participant in this call.');
+    }
+  }
+
+  private isSameRingingSessionRetry(input: {
+    session: CallSessionRecord;
+    callId: string;
+    chatId: string;
+    callerId: string;
+    receiverId: string;
+    callType: CallType;
+  }) {
+    return (
+      input.session.callId === input.callId &&
+      input.session.chatId === input.chatId &&
+      input.session.callerId === input.callerId &&
+      input.session.receiverId === input.receiverId &&
+      input.session.callType === input.callType &&
+      input.session.status === 'ringing' &&
+      input.session.expiresAt > new Date()
+    );
+  }
+
+  private assertSignalSenderIsAllowed(
+    eventName: CallSignalEventName,
+    session: CallSessionRecord,
+    currentUserId: string,
+  ) {
+    if (
+      (eventName === 'call:ring' || eventName === 'call:offer') &&
+      session.callerId !== currentUserId
+    ) {
+      throw new ForbiddenException(
+        'Only the caller can send this call signal.',
+      );
+    }
+
+    if (
+      (eventName === 'call:accept' || eventName === 'call:answer') &&
+      session.receiverId !== currentUserId
+    ) {
+      throw new ForbiddenException(
+        'Only the receiver can send this call signal.',
+      );
+    }
   }
 
   private async getChatMembers(chatId: string) {
@@ -127,30 +230,42 @@ export class CallsService {
       requestedReceiverId: input.receiverId,
     });
 
-    const expiresAt = this.getExpiresAt();
-
-    return this.callSessions.upsert({
+    const existingSession = await this.callSessions.findUnique({
       where: {
         callId,
       },
-      update: {
-        chatId,
-        callerId: input.callerId,
-        receiverId,
-        callType: input.callType,
-        status: 'ringing',
-        expiresAt,
-        endedAt: null,
-        startedAt: null,
-      },
-      create: {
+    });
+
+    if (existingSession) {
+      const currentSession = await this.expireIfNeeded(existingSession);
+
+      if (
+        this.isSameRingingSessionRetry({
+          session: currentSession,
+          callId,
+          chatId,
+          callerId: input.callerId,
+          receiverId,
+          callType: input.callType,
+        })
+      ) {
+        return currentSession;
+      }
+
+      throw new ConflictException(
+        'Call ID is already in use for another or closed call session.',
+      );
+    }
+
+    return this.callSessions.create({
+      data: {
         callId,
         chatId,
         callerId: input.callerId,
         receiverId,
         callType: input.callType,
         status: 'ringing',
-        expiresAt,
+        expiresAt: this.getExpiresAt(),
       },
     });
   }
@@ -166,25 +281,26 @@ export class CallsService {
       throw new NotFoundException('Call session not found.');
     }
 
-    if (
-      session.callerId !== currentUserId &&
-      session.receiverId !== currentUserId
-    ) {
-      throw new ForbiddenException('You are not a participant in this call.');
+    this.assertParticipant(session, currentUserId);
+
+    return this.expireIfNeeded(session);
+  }
+
+  async getSignalableSessionForUser(
+    callId: string,
+    currentUserId: string,
+    eventName: CallSignalEventName,
+  ) {
+    const session = await this.findSessionForUser(callId, currentUserId);
+    const allowedStatuses = SIGNALABLE_STATUSES_BY_EVENT[eventName];
+
+    if (!allowedStatuses.includes(session.status as CallSessionStatus)) {
+      throw new BadRequestException(
+        'Call is no longer active for this signal.',
+      );
     }
 
-    if (session.status === 'ringing' && session.expiresAt < new Date()) {
-      return this.callSessions.update({
-        where: {
-          callId,
-        },
-        data: {
-          status: 'expired',
-          endedAt: new Date(),
-        },
-      });
-    }
-
+    this.assertSignalSenderIsAllowed(eventName, session, currentUserId);
     return session;
   }
 

@@ -1,3 +1,5 @@
+import { clearCallHandoffStorage } from "@/lib/call-handoff-storage";
+
 export type AuthUserSettings = {
   languageCode: string;
   themeCode: string;
@@ -131,6 +133,7 @@ export function clearStoredAuth(reason: AuthSessionChangeReason = "logout") {
 
   localStorage.removeItem(AUTH_USER_KEY);
   localStorage.removeItem(AUTH_TOKEN_KEY);
+  clearCallHandoffStorage();
   notifyAuthSessionChanged(reason);
 }
 

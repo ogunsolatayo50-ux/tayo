@@ -16,7 +16,10 @@ import webPush from 'web-push';
 import { getAllowedOrigins } from '../../../config/cors.config';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { getJwtSecret } from '../../auth/jwt.config';
-import { CallsService } from '../../calls/calls.service';
+import {
+  CallsService,
+  type CallSignalEventName,
+} from '../../calls/calls.service';
 import { ChatsService } from '../../chats/chats.service';
 
 type TypingPayload = {
@@ -70,25 +73,6 @@ type CallSessionForSignal = {
   callType: string;
   status: string;
 };
-
-type CallSignalEventName =
-  | 'call:ring'
-  | 'call:offer'
-  | 'call:answer'
-  | 'call:ice-candidate'
-  | 'call:accept'
-  | 'call:reject'
-  | 'call:end';
-
-const CALLER_ONLY_SIGNAL_EVENTS: CallSignalEventName[] = [
-  'call:ring',
-  'call:offer',
-];
-
-const RECEIVER_ONLY_SIGNAL_EVENTS: CallSignalEventName[] = [
-  'call:answer',
-  'call:accept',
-];
 
 @WebSocketGateway({
   cors: {
@@ -341,26 +325,6 @@ export class MessagesGateway
     return normalizedChatId;
   }
 
-  private assertSignalSenderIsAllowed(
-    eventName: CallSignalEventName,
-    session: CallSessionForSignal,
-    senderId: string,
-  ) {
-    if (
-      CALLER_ONLY_SIGNAL_EVENTS.includes(eventName) &&
-      session.callerId !== senderId
-    ) {
-      throw new WsException('Only the caller can send this call signal.');
-    }
-
-    if (
-      RECEIVER_ONLY_SIGNAL_EVENTS.includes(eventName) &&
-      session.receiverId !== senderId
-    ) {
-      throw new WsException('Only the receiver can send this call signal.');
-    }
-  }
-
   private async buildCallSignalPayload(
     client: Socket,
     eventName: CallSignalEventName,
@@ -374,10 +338,19 @@ export class MessagesGateway
       throw new WsException('Call ID is required.');
     }
 
-    const session = (await this.callsService.findSessionForUser(
-      callId,
-      user.userId,
-    )) as CallSessionForSignal;
+    let session: CallSessionForSignal;
+
+    try {
+      session = (await this.callsService.getSignalableSessionForUser(
+        callId,
+        user.userId,
+        eventName,
+      )) as CallSessionForSignal;
+    } catch (error) {
+      throw new WsException(
+        error instanceof Error ? error.message : 'Call signal is not allowed.',
+      );
+    }
 
     if (session.chatId !== chatId) {
       throw new WsException('Call does not belong to this chat.');
@@ -393,8 +366,6 @@ export class MessagesGateway
     ) {
       throw new WsException('You are not a participant in this call.');
     }
-
-    this.assertSignalSenderIsAllowed(eventName, session, user.userId);
 
     const otherParticipantId =
       session.callerId === user.userId ? session.receiverId : session.callerId;
@@ -424,6 +395,33 @@ export class MessagesGateway
       signal: payload.signal,
       reason: payload.reason,
     };
+  }
+
+  private async persistTerminalCallSignal(
+    eventName: 'call:reject' | 'call:end',
+    payload: CallSignalPayload,
+  ) {
+    if (!payload.callId || !payload.fromUserId) {
+      throw new WsException('Call ID and sender are required.');
+    }
+
+    try {
+      if (eventName === 'call:reject') {
+        await this.callsService.rejectSession(
+          payload.callId,
+          payload.fromUserId,
+        );
+        return;
+      }
+
+      await this.callsService.endSession(payload.callId, payload.fromUserId);
+    } catch (error) {
+      throw new WsException(
+        error instanceof Error
+          ? error.message
+          : 'Could not update call session.',
+      );
+    }
   }
 
   private emitCallSignal(
@@ -602,6 +600,7 @@ export class MessagesGateway
       payload,
     );
 
+    await this.persistTerminalCallSignal('call:reject', safePayload);
     this.emitCallSignal('call:reject', safePayload);
   }
 
@@ -613,6 +612,7 @@ export class MessagesGateway
       payload,
     );
 
+    await this.persistTerminalCallSignal('call:end', safePayload);
     this.emitCallSignal('call:end', safePayload);
   }
 

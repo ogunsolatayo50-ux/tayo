@@ -10,7 +10,6 @@ type User = {
   fullName: string;
   phoneNumber: string;
   avatarUrl?: string | null;
-  publicIdentityKey?: string | null;
   createdAt: string;
 };
 
@@ -28,7 +27,6 @@ type UserSearchListProps = {
   onSelect?: (user: User) => void;
   selectedUserIds?: string[];
   excludeUserIds?: string[];
-  requireEncryptionKey?: boolean;
   disabled?: boolean;
   maxHeightClassName?: string;
 };
@@ -63,7 +61,6 @@ export default function UserSearchList({
   onSelect,
   selectedUserIds = [],
   excludeUserIds = [],
-  requireEncryptionKey = true,
   disabled = false,
   maxHeightClassName = "max-h-72",
 }: UserSearchListProps) {
@@ -244,13 +241,6 @@ export default function UserSearchList({
       return;
     }
 
-    if (requireEncryptionKey && !user.publicIdentityKey) {
-      setErrorMessage(
-        `${user.fullName} is missing an encryption key. Ask them to log in again.`,
-      );
-      return;
-    }
-
     setErrorMessage("");
     handleSelect(user);
   }
@@ -296,8 +286,7 @@ export default function UserSearchList({
         >
           {visibleUsers.map((user) => {
             const isSelected = selectedIdsSet.has(user.id);
-            const missingEncryptionKey =
-              requireEncryptionKey && !user.publicIdentityKey;
+            const missingEncryptionKey = false;
 
             return (
               <button
@@ -329,11 +318,6 @@ export default function UserSearchList({
                       {user.phoneNumber}
                     </p>
 
-                    {missingEncryptionKey ? (
-                      <p className="mt-1 text-xs text-orange-600">
-                        Encryption key missing
-                      </p>
-                    ) : null}
                   </div>
                 </div>
 

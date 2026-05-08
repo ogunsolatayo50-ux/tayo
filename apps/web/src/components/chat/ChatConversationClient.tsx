@@ -9,7 +9,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { Clapperboard, PhoneCall, Video } from "lucide-react";
+import {
+  Bookmark,
+  Clapperboard,
+  FileText,
+  MoreHorizontal,
+  Music,
+  Pencil,
+  PhoneCall,
+  Search,
+  SmilePlus,
+  Trash2,
+  Video,
+  X,
+} from "lucide-react";
 import Peer, {
   type Instance as PeerInstance,
   type SignalData,
@@ -19,35 +32,25 @@ import { useRouter } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import ChatList from "@/components/chat/ChatList";
 import SecureMediaPreview from "@/components/chat/SecureMediaPreview";
+import SharedContentSidebar from "@/components/chat/SharedContentSidebar";
 import ProfileSidebar from "@/components/chat/ProfileSidebar";
 import MainUserProfilePanel from "@/components/profile/MainUserProfilePanel";
+import StoriesDock from "@/components/stories/StoriesDock";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { useAppSettings } from "@/components/settings/AppSettingsProvider";
 import { getStoredAccessToken } from "@/lib/auth-storage";
 import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api";
-import {
-  decryptChatKey,
-  decryptTextMessage,
-  encryptFileForUpload,
-  encryptTextMessage,
-  getStoredChatKey,
-  getStoredPrivateIdentityKey,
-  getStoredPublicIdentityKey,
-  storeChatKey,
-} from "@/lib/e2ee";
 
 type ChatMember = {
   id: string;
   userId: string;
-  encryptedChatKey?: string | null;
   user: {
     id: string;
     fullName: string;
     phoneNumber: string;
     avatarUrl?: string | null;
-    publicIdentityKey?: string | null;
     createdAt: string;
   };
 };
@@ -80,10 +83,16 @@ type Message = {
   sender: string;
   senderId?: string | null;
   fileName?: string | null;
+  attachmentUrl?: string | null;
+  fileUrl?: string | null;
+  mediaUrl?: string | null;
   type?: string;
+  messageType?: string | null;
   mediaStorageKey?: string | null;
   mediaMimeType?: string | null;
+  mimeType?: string | null;
   mediaSize?: number | null;
+  size?: number | null;
   isSeen?: boolean;
   isDeleted?: boolean;
   deletedById?: string | null;
@@ -92,6 +101,10 @@ type Message = {
   createdAt: string;
   reactions?: MessageReaction[];
   receipts?: MessageReceipt[];
+  savedBy?: Array<{
+    userId: string;
+    createdAt?: string;
+  }>;
 };
 
 type Chat = {
@@ -162,6 +175,7 @@ type PaginatedMessagesResponse = {
 };
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+type MessageMediaKind = "image" | "audio" | "video" | "file";
 
 const GLOBAL_PENDING_CALL_KEY = "babble:pending-call";
 
@@ -421,9 +435,124 @@ async function readJsonSafely(response: Response) {
   return text ? JSON.parse(text) : null;
 }
 
-function looksEncryptedMetadata(value?: string | null) {
-  if (!value) return false;
+function normalizeMimeType(value?: string | null) {
+  return value?.split(";")[0]?.trim().toLowerCase() ?? "";
+}
 
+function getFileExtension(value?: string | null) {
+  const cleanValue = value?.split("?")[0]?.trim().toLowerCase();
+  if (!cleanValue) return "";
+
+  const dotIndex = cleanValue.lastIndexOf(".");
+  return dotIndex >= 0 ? cleanValue.slice(dotIndex) : "";
+}
+
+function getMediaKindFromExtension(extension: string): MessageMediaKind | null {
+  if ([".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(extension)) {
+    return "image";
+  }
+
+  if ([".webm", ".mp4", ".mov"].includes(extension)) {
+    return "video";
+  }
+
+  if ([".ogg", ".mp3", ".m4a", ".wav"].includes(extension)) {
+    return "audio";
+  }
+
+  return extension ? "file" : null;
+}
+
+function isUsableMediaUrl(value?: string | null) {
+  const trimmedValue = value?.trim();
+
+  if (!trimmedValue) return false;
+
+  return (
+    trimmedValue.startsWith("http://") ||
+    trimmedValue.startsWith("https://") ||
+    trimmedValue.startsWith("/media/")
+  );
+}
+
+function normalizeMessageAttachment(message: Message): {
+  attachmentUrl: string;
+  fileName: string | null;
+  messageType: MessageMediaKind | null;
+  mimeType: string | null;
+  size: number | null;
+} {
+  const rawMessageType = (message.messageType ?? message.type)?.toLowerCase();
+  const rawMimeType = message.mediaMimeType ?? message.mimeType ?? null;
+  const mimeType = normalizeMimeType(rawMimeType);
+  const extensionKind =
+    getMediaKindFromExtension(getFileExtension(message.fileName)) ??
+    getMediaKindFromExtension(getFileExtension(message.mediaStorageKey)) ??
+    getMediaKindFromExtension(getFileExtension(message.content));
+  let messageType: MessageMediaKind | null = null;
+
+  if (mimeType.startsWith("image/")) {
+    messageType = "image";
+  } else if (mimeType.startsWith("audio/")) {
+    messageType = "audio";
+  } else if (mimeType.startsWith("video/")) {
+    messageType = "video";
+  } else if (extensionKind && extensionKind !== "file") {
+    messageType = extensionKind;
+  } else if (
+    rawMessageType === "image" ||
+    rawMessageType === "audio" ||
+    rawMessageType === "video" ||
+    rawMessageType === "file"
+  ) {
+    messageType = rawMessageType;
+  } else if (message.mediaStorageKey || message.fileName) {
+    messageType = "file";
+  }
+
+  const attachmentUrl =
+    [
+      message.attachmentUrl,
+      message.fileUrl,
+      message.mediaUrl,
+      message.content,
+    ].find(isUsableMediaUrl) ??
+    (message.mediaStorageKey ? `/media/messages/${message.mediaStorageKey}` : "");
+
+  const safeFileName =
+    message.fileName && !isLegacyEncryptedTextPayload(message.fileName)
+      ? message.fileName
+      : null;
+
+  return {
+    attachmentUrl,
+    fileName: safeFileName,
+    messageType,
+    mimeType: rawMimeType,
+    size: message.mediaSize ?? message.size ?? null,
+  };
+}
+
+function getMessageMediaKind(message: Message): MessageMediaKind | null {
+  const messageType = normalizeMessageAttachment(message).messageType;
+
+  if (
+    messageType === "image" ||
+    messageType === "audio" ||
+    messageType === "video" ||
+    messageType === "file"
+  ) {
+    return messageType;
+  }
+
+  return null;
+}
+
+function isFileMessage(message: Message) {
+  return getMessageMediaKind(message) !== null;
+}
+
+function isLegacyEncryptedTextPayload(value: string) {
   try {
     const parsed = JSON.parse(value) as { type?: string };
     return parsed.type === "encrypted-text";
@@ -432,11 +561,17 @@ function looksEncryptedMetadata(value?: string | null) {
   }
 }
 
-function isFileMessage(message: Message) {
-  return (
-    ["file", "image", "audio", "video"].includes(message.type || "") ||
-    looksEncryptedMetadata(message.fileName)
-  );
+function getMessageDisplayContent(content: string) {
+  return isLegacyEncryptedTextPayload(content)
+    ? "Legacy encrypted message"
+    : content;
+}
+
+function getReactionSignature(reactions: MessageReaction[] = []) {
+  return reactions
+    .map((reaction) => `${reaction.id}:${reaction.userId}:${reaction.emoji}`)
+    .sort()
+    .join("|");
 }
 
 function formatCallDuration(totalSeconds: number) {
@@ -445,15 +580,6 @@ function formatCallDuration(totalSeconds: number) {
   const seconds = safeSeconds % 60;
 
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
-function isEncryptedTextPayload(value: string) {
-  try {
-    const parsed = JSON.parse(value) as { type?: string };
-    return parsed.type === "encrypted-text";
-  } catch {
-    return false;
-  }
 }
 
 function areMessageListsVisiblyEqual(first: Message[], second: Message[]) {
@@ -467,8 +593,14 @@ function areMessageListsVisiblyEqual(first: Message[], second: Message[]) {
       message.id === other.id &&
       message.content === other.content &&
       message.type === other.type &&
+      message.fileName === other.fileName &&
+      message.mediaStorageKey === other.mediaStorageKey &&
+      message.mediaMimeType === other.mediaMimeType &&
+      message.mediaSize === other.mediaSize &&
       message.isDeleted === other.isDeleted &&
-      message.isSeen === other.isSeen
+      message.isSeen === other.isSeen &&
+      getReactionSignature(message.reactions) ===
+        getReactionSignature(other.reactions)
     );
   });
 }
@@ -571,14 +703,38 @@ function getVideoFileExtension(mimeType: string) {
   return "webm";
 }
 
-type ProfileFrameStyle = "circular" | "curved-square";
+type ProfileFrameStyle = "circular" | "curved-square" | "curved-rhombus";
 
 const RECORDING_WAVEFORM_BARS = [
   10, 16, 24, 18, 34, 28, 14, 22, 30, 18, 38, 26, 16, 24, 32, 20, 12, 28,
 ];
 
 function getRecordingFrameClassName(frameStyle: ProfileFrameStyle) {
-  return frameStyle === "circular" ? "rounded-full" : "rounded-[2rem]";
+  if (frameStyle === "circular") return "rounded-full";
+  if (frameStyle === "curved-rhombus") return "rotate-45 rounded-[22%]";
+  return "rounded-[2rem]";
+}
+
+function formatFileSize(size: number) {
+  if (!Number.isFinite(size) || size <= 0) return "0 KB";
+
+  const units = ["B", "KB", "MB", "GB"];
+  let value = size;
+  let unitIndex = 0;
+
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+
+  return `${value.toFixed(unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
+function getSelectedFileKind(file: File) {
+  if (file.type.startsWith("image/")) return "image";
+  if (file.type.startsWith("video/")) return "video";
+  if (file.type.startsWith("audio/")) return "audio";
+  return "file";
 }
 
 function RecordingWaveformPreview() {
@@ -679,7 +835,9 @@ function VideoRecordingPreview({
             autoPlay
             playsInline
             muted
-            className="h-full w-full object-cover"
+            className={`h-full w-full object-cover ${
+              frameStyle === "curved-rhombus" ? "-rotate-45 scale-150" : ""
+            }`}
           />
 
           <div className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">
@@ -730,9 +888,9 @@ export default function ChatConversationClient({
   const [chat, setChat] = useState<Chat | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [decryptedMessages, setDecryptedMessages] = useState<Message[]>([]);
-  const [chatKey, setChatKey] = useState<string | null>(null);
   const [content, setContent] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFilePreviewUrl, setSelectedFilePreviewUrl] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [typingUserName, setTypingUserName] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -744,6 +902,9 @@ export default function ChatConversationClient({
   const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
   const [activeReactionPickerMessageId, setActiveReactionPickerMessageId] =
     useState<string | null>(null);
+  const [isConversationSearchOpen, setIsConversationSearchOpen] =
+    useState(false);
+  const [conversationSearchQuery, setConversationSearchQuery] = useState("");
   const [activeMessageMenuId, setActiveMessageMenuId] = useState<string | null>(
     null,
   );
@@ -753,6 +914,8 @@ export default function ChatConversationClient({
   const [isDeletingMessageId, setIsDeletingMessageId] = useState<string | null>(
     null,
   );
+  const [messagePendingDelete, setMessagePendingDelete] =
+    useState<Message | null>(null);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [isRecordingVideo, setIsRecordingVideo] = useState(false);
@@ -810,6 +973,58 @@ export default function ChatConversationClient({
   const outgoingRingtoneIntervalRef = useRef<ReturnType<
     typeof setInterval
   > | null>(null);
+
+  useEffect(() => {
+    if (!activeReactionPickerMessageId && !activeMessageMenuId) return;
+
+    function handlePointerDown(event: globalThis.PointerEvent) {
+      const target = event.target;
+
+      if (!(target instanceof Element)) return;
+      if (target.closest("[data-message-popover-root]")) return;
+
+      setActiveReactionPickerMessageId(null);
+      setActiveMessageMenuId(null);
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+
+      setActiveReactionPickerMessageId(null);
+      setActiveMessageMenuId(null);
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [activeMessageMenuId, activeReactionPickerMessageId]);
+
+  useEffect(() => {
+    if (!selectedFile) {
+      setSelectedFilePreviewUrl("");
+      return;
+    }
+
+    if (
+      !selectedFile.type.startsWith("image/") &&
+      !selectedFile.type.startsWith("video/") &&
+      !selectedFile.type.startsWith("audio/")
+    ) {
+      setSelectedFilePreviewUrl("");
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(selectedFile);
+    setSelectedFilePreviewUrl(objectUrl);
+
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedFile]);
 
   const playRingtoneTone = useCallback((audioContext: AudioContext) => {
     const oscillator = audioContext.createOscillator();
@@ -1027,53 +1242,6 @@ export default function ChatConversationClient({
     }
   }, [chatId, currentUserId, currentUserName]);
 
-  const resolveChatKey = useCallback(
-    async (currentChat: Chat) => {
-      if (!currentUserId) return null;
-
-      const existing = getStoredChatKey(chatId);
-      if (existing) {
-        return existing;
-      }
-
-      const myPrivateKey = getStoredPrivateIdentityKey(currentUserId);
-      const myPublicKey = getStoredPublicIdentityKey(currentUserId);
-      const myMembership = currentChat.members.find(
-        (member) => member.userId === currentUserId,
-      );
-
-      if (!myPrivateKey || !myMembership?.encryptedChatKey) {
-        return null;
-      }
-
-      const candidatePublicKeys = currentChat.members
-        .map((member) => member.user.publicIdentityKey)
-        .filter((key): key is string => Boolean(key));
-
-      if (myPublicKey) {
-        candidatePublicKeys.unshift(myPublicKey);
-      }
-
-      for (const publicKey of candidatePublicKeys) {
-        try {
-          const decrypted = await decryptChatKey(
-            myMembership.encryptedChatKey,
-            publicKey,
-            myPrivateKey,
-          );
-
-          storeChatKey(chatId, decrypted);
-          return decrypted;
-        } catch {
-          // Try next key.
-        }
-      }
-
-      return null;
-    },
-    [chatId, currentUserId],
-  );
-
   const loadOlderMessages = useCallback(async () => {
     if (!nextCursor || !hasMoreMessages || isLoadingOlderMessages) return;
 
@@ -1147,103 +1315,21 @@ export default function ChatConversationClient({
   }, [chatId, currentUserId, loadChat, loadMessages]);
 
   useEffect(() => {
-    async function loadChatKey() {
-      if (!chat || !currentUserId) return;
-
-      const resolved = await resolveChatKey(chat);
-      setChatKey(resolved);
-    }
-
-    void loadChatKey();
-  }, [chat, currentUserId, resolveChatKey]);
-
-  useEffect(() => {
-    async function decryptMessages() {
-      if (!messages.length) {
-        setDecryptedMessages((previous) =>
-          previous.length === 0 ? previous : [],
-        );
-        return;
-      }
-
-      if (!chatKey) {
-        const nextMessages = messages.map((message) => {
-          if (message.isDeleted) {
-            return {
-              ...message,
-              content: "This message was deleted.",
-            };
-          }
-
-          if (message.type && message.type !== "text") {
-            return message;
-          }
-
-          if (!isEncryptedTextPayload(message.content)) {
-            return message;
-          }
-
-          return {
+    const nextMessages = messages.map((message) =>
+      message.isDeleted
+        ? {
             ...message,
-            content:
-              "Encrypted message cannot be decrypted on this device. The chat key is missing.",
-          };
-        });
-
-        setDecryptedMessages((previous) =>
-          areMessageListsVisiblyEqual(previous, nextMessages)
-            ? previous
-            : nextMessages,
-        );
-        return;
-      }
-
-      const nextMessages = await Promise.all(
-        messages.map(async (message) => {
-          if (message.isDeleted) {
-            return {
-              ...message,
-              content: "This message was deleted.",
-            };
+            content: "This message was deleted.",
           }
+        : message,
+    );
 
-          if (message.type && message.type !== "text") {
-            return message;
-          }
-
-          if (!isEncryptedTextPayload(message.content)) {
-            return message;
-          }
-
-          try {
-            const decryptedContent = await decryptTextMessage(
-              message.content,
-              chatKey,
-            );
-
-            return {
-              ...message,
-              content: decryptedContent,
-            };
-          } catch {
-            return {
-              ...message,
-              content:
-                "Encrypted message cannot be decrypted on this device. The message key may be missing or outdated.",
-            };
-          }
-        }),
-      );
-
-      setDecryptedMessages((previous) =>
-        areMessageListsVisiblyEqual(previous, nextMessages)
-          ? previous
-          : nextMessages,
-      );
-    }
-
-    void decryptMessages();
-  }, [messages, chatKey]);
+    setDecryptedMessages((previous) =>
+      areMessageListsVisiblyEqual(previous, nextMessages)
+        ? previous
+        : nextMessages,
+    );
+  }, [messages]);
 
   useEffect(() => {
     if (!currentUserId || messages.length === 0) return;
@@ -2008,6 +2094,38 @@ export default function ChatConversationClient({
     return matchedMember?.user.avatarUrl || null;
   }
 
+  function getVoiceMessageAvatar(message: Message) {
+    const fallback = {
+      avatarUrl: findAvatarUrlBySender(message.sender),
+      senderName: message.sender,
+    };
+
+    if (!user || getMessageMediaKind(message) !== "audio") {
+      return fallback;
+    }
+
+    const isSentByCurrentUser =
+      message.senderId === user.id || message.sender === user.fullName;
+
+    if (!isSentByCurrentUser) {
+      return fallback;
+    }
+
+    if (chat?.isGroup) {
+      return {
+        avatarUrl: null,
+        senderName: chat.name || "Group chat",
+      };
+    }
+
+    const receiver = getDirectChatPeerUser(chat, user.id);
+
+    return {
+      avatarUrl: receiver?.avatarUrl ?? null,
+      senderName: receiver?.fullName ?? chat?.name ?? message.sender,
+    };
+  }
+
   async function uploadFileMessage(file: File) {
     const token = getStoredAccessToken();
 
@@ -2015,20 +2133,9 @@ export default function ChatConversationClient({
       throw new Error("Missing auth token.");
     }
 
-    if (!chatKey) {
-      throw new Error("Encryption key is not ready for file upload.");
-    }
-
-    const encryptedFile = await encryptFileForUpload(file, chatKey);
-
     const formData = new FormData();
-    formData.append(
-      "file",
-      encryptedFile.encryptedBlob,
-      encryptedFile.uploadFileName,
-    );
+    formData.append("file", file, file.name);
     formData.append("chatId", chatId);
-    formData.append("encryptedMetadata", encryptedFile.encryptedMetadata);
 
     const response = await fetch(apiUrl("/messages/upload"), {
       method: "POST",
@@ -2062,12 +2169,20 @@ export default function ChatConversationClient({
         (reaction) => reaction.userId === user.id && reaction.emoji === emoji,
       );
 
-      const response = await apiFetch(`/messages/${message.id}/reactions`, {
+      const reactionUrl = hasReacted
+        ? `/messages/${message.id}/reactions?emoji=${encodeURIComponent(emoji)}`
+        : `/messages/${message.id}/reactions`;
+
+      const response = await apiFetch(reactionUrl, {
         method: hasReacted ? "DELETE" : "POST",
         auth: true,
-        body: JSON.stringify({
-          emoji,
-        }),
+        ...(hasReacted
+          ? {}
+          : {
+              body: JSON.stringify({
+                emoji,
+              }),
+            }),
       });
 
       const data = await readJsonSafely(response);
@@ -2077,8 +2192,7 @@ export default function ChatConversationClient({
       }
 
       const updatedMessage = data as Message;
-
-      setMessages((previous) =>
+      const applyUpdatedMessage = (previous: Message[]) =>
         previous.map((item) =>
           item.id === updatedMessage.id
             ? {
@@ -2087,12 +2201,57 @@ export default function ChatConversationClient({
                 receipts: updatedMessage.receipts ?? item.receipts ?? [],
               }
             : item,
-        ),
-      );
+        );
+
+      setMessages(applyUpdatedMessage);
+      setDecryptedMessages(applyUpdatedMessage);
 
       setActiveReactionPickerMessageId(null);
     } catch (error) {
       console.error(error);
+    }
+  }
+
+  async function handleToggleSavedMessage(message: Message) {
+    if (!user || message.isDeleted) return;
+
+    const isSaved = (message.savedBy ?? []).some(
+      (savedMessage) => savedMessage.userId === user.id,
+    );
+
+    try {
+      const response = await apiFetch(`/messages/${message.id}/saved`, {
+        method: isSaved ? "DELETE" : "POST",
+        auth: true,
+      });
+      const data = await readJsonSafely(response);
+
+      if (!response.ok || !data) {
+        setErrorMessage(
+          isSaved ? "Could not unsave message." : "Could not save message.",
+        );
+        return;
+      }
+
+      const updatedMessage = data as Message;
+      const applyUpdatedMessage = (previous: Message[]) =>
+        previous.map((item) =>
+          item.id === updatedMessage.id
+            ? {
+                ...item,
+                savedBy: updatedMessage.savedBy ?? [],
+              }
+            : item,
+        );
+
+      setMessages(applyUpdatedMessage);
+      setDecryptedMessages(applyUpdatedMessage);
+      setActiveMessageMenuId(null);
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(
+        isSaved ? "Could not unsave message." : "Could not save message.",
+      );
     }
   }
 
@@ -2112,7 +2271,7 @@ export default function ChatConversationClient({
   }
 
   async function handleEditMessage(message: Message) {
-    if (!user || !chatKey) return;
+    if (!user) return;
 
     const trimmedContent = editingContent.trim();
 
@@ -2125,16 +2284,11 @@ export default function ChatConversationClient({
       setIsEditingMessage(true);
       setErrorMessage("");
 
-      const encryptedContent = await encryptTextMessage(
-        trimmedContent,
-        chatKey,
-      );
-
       const response = await apiFetch(`/messages/${message.id}`, {
         method: "PATCH",
         auth: true,
         body: JSON.stringify({
-          content: encryptedContent,
+          content: trimmedContent,
         }),
       });
 
@@ -2172,9 +2326,6 @@ export default function ChatConversationClient({
   async function handleDeleteMessage(message: Message) {
     if (!user || message.senderId !== user.id || message.isDeleted) return;
 
-    const confirmed = window.confirm("Delete this message?");
-    if (!confirmed) return;
-
     try {
       setIsDeletingMessageId(message.id);
       setErrorMessage("");
@@ -2208,6 +2359,7 @@ export default function ChatConversationClient({
 
       setActiveMessageMenuId(null);
       setActiveReactionPickerMessageId(null);
+      setMessagePendingDelete(null);
     } catch (error) {
       console.error(error);
       setErrorMessage("Could not delete message.");
@@ -2228,13 +2380,6 @@ export default function ChatConversationClient({
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setErrorMessage("Voice recording is not supported in this browser.");
-      return;
-    }
-
-    if (!chatKey) {
-      setErrorMessage(
-        "Encryption key is not ready for this chat. Please refresh or recreate the chat.",
-      );
       return;
     }
 
@@ -2406,13 +2551,6 @@ export default function ChatConversationClient({
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setErrorMessage("Video recording is not supported in this browser.");
-      return;
-    }
-
-    if (!chatKey) {
-      setErrorMessage(
-        "Encryption key is not ready for this chat. Please refresh or recreate the chat.",
-      );
       return;
     }
 
@@ -2629,23 +2767,14 @@ export default function ChatConversationClient({
 
       if (!content.trim()) return;
 
-      if (!chatKey) {
-        setErrorMessage(
-          "Encryption key is not ready for this chat. Please refresh or recreate the chat.",
-        );
-        return;
-      }
-
       shouldAutoScrollRef.current = true;
-
-      const encryptedContent = await encryptTextMessage(content, chatKey);
 
       const response = await apiFetch("/messages", {
         method: "POST",
         auth: true,
         body: JSON.stringify({
           chatId,
-          content: encryptedContent,
+          content,
         }),
       });
 
@@ -3112,25 +3241,70 @@ export default function ChatConversationClient({
     setIsProfileSidebarOpen(true);
   }
 
-  const activeProfileFrameStyle = useMemo(
-    () =>
-      settings.profileFrameStyle === "circle" ? "circular" : "curved-square",
-    [settings.profileFrameStyle],
-  );
+  const activeProfileFrameStyle = useMemo(() => {
+    if (settings.profileFrameStyle === "circle") return "circular";
+    if (settings.profileFrameStyle === "curved-rhombus") {
+      return "curved-rhombus";
+    }
+
+    return "curved-square";
+  }, [settings.profileFrameStyle]);
+  const normalizedConversationSearchQuery = conversationSearchQuery
+    .trim()
+    .toLowerCase();
+  const visibleMessages = useMemo(() => {
+    if (!normalizedConversationSearchQuery) {
+      return decryptedMessages;
+    }
+
+    return decryptedMessages.filter((message) => {
+      const searchableText = [
+        message.content,
+        message.fileName,
+        message.sender,
+        message.mediaMimeType,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return searchableText.includes(normalizedConversationSearchQuery);
+    });
+  }, [decryptedMessages, normalizedConversationSearchQuery]);
 
   if (!isReady || !user) {
     return null;
   }
 
   return (
-    <AppShell title={displayName}>
+    <AppShell>
       <div className="grid gap-4 px-4 pb-6 pt-4 md:gap-6 md:px-6 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
-        <div className="hidden xl:block">
-          <ChatList activeChatId={chatId} refreshKey={refreshKey} />
+        <div className="hidden h-[calc(100vh-170px)] min-h-[520px] min-w-0 flex-col gap-4 xl:flex xl:h-[calc(100vh-140px)]">
+          <div className="min-h-[260px] max-h-[50%] shrink-0 overflow-y-auto rounded-[28px]">
+            <ChatList
+              activeChatId={chatId}
+              refreshKey={refreshKey}
+              showStoriesInline={false}
+            />
+          </div>
+          <SharedContentSidebar
+            chatId={chatId}
+            variant="desktop"
+            className="shrink-0"
+          />
         </div>
 
-        <div className="relative flex h-[calc(100vh-170px)] min-h-[520px] flex-col overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white shadow-sm xl:h-[calc(100vh-140px)]">
-          <div className="border-b border-[#E5E7EB] px-4 py-4 md:px-6 md:py-5">
+        <SharedContentSidebar chatId={chatId} variant="drawer" />
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <StoriesDock
+            variant="desktop"
+            className="hidden shrink-0 xl:block"
+          />
+          <StoriesDock variant="inline" className="shrink-0 xl:hidden" />
+
+          <div className="relative flex h-[calc(100vh-250px)] min-h-[440px] min-w-0 flex-col overflow-hidden rounded-[32px] border border-[#E5E7EB] bg-white shadow-sm xl:h-[calc(100vh-236px)]">
+          <div className="border-b border-[#E5E7EB] px-4 py-3 md:px-6 md:py-4">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -3172,6 +3346,18 @@ export default function ChatConversationClient({
               </button>
 
               <div className="ml-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsConversationSearchOpen((value) => !value)}
+                  className={`flex h-11 w-11 items-center justify-center rounded-full text-[#374151] transition hover:bg-[#F3F4F6] hover:text-[#111827] ${
+                    isConversationSearchOpen ? "bg-[#EFFFFD] text-[#2A9FD6]" : ""
+                  }`}
+                  aria-label="Search this chat"
+                  title="Search this chat"
+                >
+                  <Search className="h-[20px] w-[20px]" strokeWidth={1.7} />
+                </button>
+
                 {!chat?.isGroup ? (
                   <>
                     <button
@@ -3198,28 +3384,43 @@ export default function ChatConversationClient({
                     </button>
                   </>
                 ) : null}
-
-                <button
-                  type="button"
-                  onClick={() => openProfileSidebar()}
-                  className="rounded-2xl transition hover:scale-[1.02] focus:outline-none focus:ring-2 focus:ring-[#2A9FD6]/40"
-                  aria-label="Open profile"
-                  title="Open profile"
-                >
-                  <UserAvatar
-                    name={displayName}
-                    avatarUrl={displayAvatarUrl}
-                    size="md"
-                  />
-                </button>
               </div>
             </div>
           </div>
 
+          {isConversationSearchOpen ? (
+            <div className="px-4 pb-4 md:px-6">
+              <div className="flex items-center gap-2 rounded-full bg-[#F9FAFB] px-4 py-2.5 shadow-sm ring-1 ring-[#E5E7EB]">
+                <Search className="h-4 w-4 text-[#6B7280]" strokeWidth={1.8} />
+                <input
+                  type="search"
+                  autoFocus
+                  value={conversationSearchQuery}
+                  onChange={(event) =>
+                    setConversationSearchQuery(event.target.value)
+                  }
+                  placeholder="Search this chat"
+                  className="min-w-0 flex-1 bg-transparent text-sm text-[#1F2937] outline-none placeholder:text-[#9CA3AF]"
+                />
+                {conversationSearchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setConversationSearchQuery("")}
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-[#6B7280] transition hover:bg-[#E5E7EB] hover:text-[#111827]"
+                    aria-label="Clear chat search"
+                    title="Clear"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
           <div
             ref={messagesContainerRef}
             onScroll={updateAutoScrollPreference}
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-5 md:px-6 md:py-6"
+            className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-5 md:px-6 md:py-6"
           >
             {isLoadingOlderMessages ? (
               <p className="text-center text-xs text-[#6B7280]">
@@ -3251,9 +3452,23 @@ export default function ChatConversationClient({
               </p>
             ) : null}
 
-            {decryptedMessages.map((message) => {
-              const isMine = message.sender === user.fullName;
+            {!isLoading &&
+            !errorMessage &&
+            decryptedMessages.length > 0 &&
+            visibleMessages.length === 0 ? (
+              <p className="rounded-2xl bg-[#F9FAFB] px-4 py-3 text-sm text-[#6B7280]">
+                No messages match this search.
+              </p>
+            ) : null}
+
+            {visibleMessages.map((message) => {
+              const isMine =
+                message.senderId === user.id || message.sender === user.fullName;
               const senderAvatarUrl = findAvatarUrlBySender(message.sender);
+              const attachment = normalizeMessageAttachment(message);
+              const mediaKind = attachment.messageType;
+              const mediaUrl = attachment.attachmentUrl;
+              const mediaAvatar = getVoiceMessageAvatar(message);
               const groupedReactions = groupReactions(message.reactions);
               const isReactionPickerOpen =
                 activeReactionPickerMessageId === message.id;
@@ -3263,13 +3478,17 @@ export default function ChatConversationClient({
                 isMine && !message.isDeleted && message.senderId === user.id;
               const canEditMessage =
                 canManageMessage && !isFileMessage(message);
+              const isMessageSaved = (message.savedBy ?? []).some(
+                (savedMessage) => savedMessage.userId === user.id,
+              );
               const receiptLabel = getReceiptLabel(message, user.id);
-              const isMediaMessage = isFileMessage(message);
+              const isMediaMessage = mediaKind !== null;
+              const displayContent = getMessageDisplayContent(message.content);
               const messageBubbleClassName = isMediaMessage
                 ? "animate-fadeInUp bg-transparent p-0 text-[#1F2937] shadow-none"
                 : isMine
-                  ? "animate-fadeInUp rounded-[28px] rounded-br-md bg-[#2A9FD6] px-5 py-4 text-[15px] leading-relaxed text-white shadow-sm md:px-6 md:py-4"
-                  : "animate-fadeInUp rounded-[28px] rounded-bl-md bg-[#EFFFFD] px-5 py-4 text-[15px] leading-relaxed text-[#1F2937] shadow-sm md:px-6 md:py-4";
+                  ? "group relative min-h-[42px] min-w-0 w-fit max-w-full animate-fadeInUp overflow-visible rounded-[21px] border border-white/20 bg-[linear-gradient(180deg,#38B3E6_0%,#2A9FD6_100%)] px-3.5 pb-2 pt-2.5 text-white shadow-[0_6px_14px_rgba(15,120,180,0.18),inset_0_1px_0_rgba(255,255,255,0.25)] md:px-4"
+                  : "group relative min-h-[42px] min-w-0 w-fit max-w-full animate-fadeInUp overflow-visible rounded-[21px] border border-[#128C7E]/[0.08] bg-[linear-gradient(180deg,#F2FFFD_0%,#E8FBF8_100%)] px-3.5 pb-2 pt-2.5 text-[#1F2937] shadow-[0_5px_12px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.85)] md:px-4";
 
               if (message.type === "call") {
                 return (
@@ -3286,7 +3505,7 @@ export default function ChatConversationClient({
                   key={message.id}
                   className={`flex ${isMine ? "justify-end" : "justify-start"}`}
                 >
-                  <div className="flex max-w-[92%] items-end gap-3 sm:max-w-[78%]">
+                  <div className="flex min-w-0 max-w-[86%] items-end gap-2 sm:max-w-[68%]">
                     {!isMine ? (
                       <UserAvatar
                         name={message.sender}
@@ -3296,9 +3515,12 @@ export default function ChatConversationClient({
                     ) : null}
 
                     <div className={messageBubbleClassName}>
-                      {isMediaMessage && canManageMessage ? (
+                      {isMediaMessage && !message.isDeleted ? (
                         <div className="mb-1 flex justify-end">
-                          <div className="relative">
+                          <div
+                            className="relative"
+                            data-message-popover-root
+                          >
                             <button
                               type="button"
                               onClick={() =>
@@ -3306,93 +3528,162 @@ export default function ChatConversationClient({
                                   current === message.id ? null : message.id,
                                 )
                               }
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-lg leading-none text-[#374151] shadow-sm transition hover:bg-white"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#374151] shadow-sm transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#2A9FD6]/40"
                               aria-label="Message options"
                               title="Message options"
                             >
-                              ⋯
+                              <MoreHorizontal className="h-[18px] w-[18px]" />
                             </button>
 
                             {isMessageMenuOpen ? (
                               <div className="absolute right-0 top-10 z-30 min-w-28 rounded-2xl border border-[#E5E7EB] bg-white p-1 text-[#1F2937] shadow-lg">
                                 <button
                                   type="button"
-                                  disabled={isDeletingMessageId === message.id}
                                   onClick={() =>
-                                    void handleDeleteMessage(message)
+                                    void handleToggleSavedMessage(message)
                                   }
-                                  className="block w-full rounded-xl px-3 py-2 text-left text-sm text-red-600 hover:bg-[#EFFFFD] disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-[#F3F4F6]"
                                 >
+                                  <Bookmark className="h-4 w-4" />
+                                  {isMessageSaved
+                                    ? "Unsave message"
+                                    : "Save message"}
+                                </button>
+                                {canManageMessage ? (
+                                <button
+                                  type="button"
+                                  disabled={isDeletingMessageId === message.id}
+                                  onClick={() => {
+                                    setMessagePendingDelete(message);
+                                    setActiveMessageMenuId(null);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  <Trash2 className="h-4 w-4" />
                                   {isDeletingMessageId === message.id
                                     ? "Deleting..."
-                                    : "Delete"}
+                                    : "Delete message"}
                                 </button>
+                                ) : null}
                               </div>
                             ) : null}
                           </div>
                         </div>
                       ) : null}
 
-                      {!isMediaMessage ? (
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="text-sm font-semibold opacity-80">
-                            {message.sender}
-                          </p>
+                      {!isMediaMessage && !message.isDeleted ? (
+                        <div
+                          className="absolute right-1 top-1 z-30"
+                          data-message-popover-root
+                        >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveMessageMenuId((current) =>
+                                  current === message.id ? null : message.id,
+                                )
+                              }
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition focus:outline-none focus:ring-2 focus:ring-[#2A9FD6]/40 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 ${
+                              isMine
+                                ? "text-white/85 hover:bg-white/15"
+                                : "text-[#6B7280] hover:bg-white"
+                            }`}
+                            aria-label="Message options"
+                            title="Message options"
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </button>
 
-                          {canManageMessage ? (
-                            <div className="relative">
+                          {isMessageMenuOpen ? (
+                            <div className="absolute right-0 top-7 z-30 min-w-28 rounded-2xl border border-[#E5E7EB] bg-white p-1 text-[#1F2937] shadow-lg">
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setActiveMessageMenuId((current) =>
-                                    current === message.id ? null : message.id,
-                                  )
+                                  void handleToggleSavedMessage(message)
                                 }
-                                className={`rounded-full px-2 py-0.5 text-xs transition ${
-                                  isMine
-                                    ? "text-white/80 hover:bg-white/15"
-                                    : "text-[#6B7280] hover:bg-white"
-                                }`}
-                                aria-label="Message options"
-                                title="Message options"
+                                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-[#F3F4F6]"
                               >
-                                ⋯
+                                <Bookmark className="h-4 w-4" />
+                                {isMessageSaved
+                                  ? "Unsave message"
+                                  : "Save message"}
                               </button>
-
-                              {isMessageMenuOpen ? (
-                                <div
-                                  className={`absolute top-6 z-30 min-w-28 rounded-2xl border border-[#E5E7EB] bg-white p-1 text-[#1F2937] shadow-lg ${
-                                    isMine ? "right-0" : "left-0"
-                                  }`}
+                              {canEditMessage ? (
+                                <button
+                                  type="button"
+                                  onClick={() => startEditingMessage(message)}
+                                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-[#F3F4F6]"
                                 >
-                                  {canEditMessage ? (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        startEditingMessage(message)
-                                      }
-                                      className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-[#F3F4F6]"
-                                    >
-                                      Edit
-                                    </button>
-                                  ) : null}
-
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      isDeletingMessageId === message.id
-                                    }
-                                    onClick={() =>
-                                      void handleDeleteMessage(message)
-                                    }
-                                    className="block w-full rounded-xl px-3 py-2 text-left text-sm text-red-600 hover:bg-[#EFFFFD] disabled:cursor-not-allowed disabled:opacity-60"
-                                  >
-                                    {isDeletingMessageId === message.id
-                                      ? "Deleting..."
-                                      : "Delete"}
-                                  </button>
-                                </div>
+                                  <Pencil className="h-4 w-4" />
+                                  Edit message
+                                </button>
                               ) : null}
+
+                              <button
+                                type="button"
+                                disabled={isDeletingMessageId === message.id}
+                                onClick={() => {
+                                  setMessagePendingDelete(message);
+                                  setActiveMessageMenuId(null);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                {isDeletingMessageId === message.id
+                                  ? "Deleting..."
+                                  : "Delete message"}
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      {!message.isDeleted && !isMediaMessage ? (
+                        <div
+                          className={`absolute top-2 z-20 ${
+                            isMine ? "left-2" : "right-2"
+                          }`}
+                          data-message-popover-root
+                        >
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setActiveReactionPickerMessageId((current) =>
+                                current === message.id ? null : message.id,
+                              );
+                            }}
+                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-900/[0.08] text-[#2A9FD6] shadow-[0_3px_8px_rgba(15,23,42,0.10)] transition-[opacity,transform,background-color,box-shadow] hover:scale-[1.05] hover:bg-white hover:shadow-[0_5px_12px_rgba(15,23,42,0.14)] active:scale-[0.96] focus:outline-none focus:ring-2 focus:ring-[#2A9FD6]/40 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 ${
+                              isMine ? "bg-white/90" : "bg-white/95"
+                            } ${isReactionPickerOpen ? "opacity-100" : ""}`}
+                            aria-label="Add reaction"
+                            title="Add reaction"
+                          >
+                            <SmilePlus className="h-3.5 w-3.5" />
+                          </button>
+
+                          {isReactionPickerOpen ? (
+                            <div
+                              className={`absolute bottom-7 z-50 flex w-max max-w-[min(18rem,calc(100vw-3rem))] flex-wrap items-center gap-1.5 rounded-full border border-slate-900/[0.08] bg-white/95 px-2 py-1.5 text-[#1F2937] shadow-[0_8px_24px_rgba(15,23,42,0.12)] ${
+                                isMine
+                                  ? "right-0 justify-end"
+                                  : "left-0 justify-start"
+                              }`}
+                            >
+                              {QUICK_REACTIONS.map((emoji) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void handleReaction(message, emoji);
+                                  }}
+                                  className="flex h-8 w-8 items-center justify-center rounded-full text-xl transition-[transform,background-color] hover:scale-[1.12] hover:bg-[#EFFFFD] focus:outline-none focus:ring-2 focus:ring-[#2A9FD6]/30"
+                                  aria-label={`React with ${emoji}`}
+                                >
+                                  {emoji}
+                                </button>
+                              ))}
                             </div>
                           ) : null}
                         </div>
@@ -3436,30 +3727,30 @@ export default function ChatConversationClient({
                           </div>
                         </div>
                       ) : isFileMessage(message) ? (
-                        <SecureMediaPreview
-                          url={message.content}
-                          encryptedMetadata={message.fileName}
-                          chatKey={chatKey}
-                          isMine={isMine}
-                          avatarUrl={senderAvatarUrl}
-                          senderName={message.sender}
+                          <SecureMediaPreview
+                            url={mediaUrl}
+                            fileName={attachment.fileName}
+                            fileSize={attachment.size}
+                            mediaKind={mediaKind}
+                            mimeType={attachment.mimeType}
+                            isMine={isMine}
+                            avatarUrl={mediaAvatar.avatarUrl}
+                            senderName={mediaAvatar.senderName}
                         />
                       ) : (
-                        <p className="mt-1 break-words">{message.content}</p>
-                      )}
-
-                      {!message.isDeleted && message.editedAt ? (
                         <p
-                          className={`mt-1 text-[11px] ${
-                            isMine ? "text-white/65" : "text-[#6B7280]"
+                          className={`relative z-10 max-w-full whitespace-pre-wrap break-words text-[14.5px] leading-[1.4] [overflow-wrap:anywhere] sm:text-[15px] ${
+                            isMine ? "pl-7 pr-10" : "pr-9"
                           }`}
                         >
-                          Edited
+                          {displayContent}
                         </p>
-                      ) : null}
+                      )}
 
                       {!message.isDeleted && groupedReactions.length > 0 ? (
-                        <div className="mt-2 flex flex-wrap gap-1">
+                        <div
+                          className="relative z-10 mt-2 flex flex-wrap gap-1"
+                        >
                           {groupedReactions.map((group) => {
                             const reactedByMe = group.reactions.some(
                               (reaction) => reaction.userId === user.id,
@@ -3472,14 +3763,14 @@ export default function ChatConversationClient({
                                 onClick={() =>
                                   void handleReaction(message, group.emoji)
                                 }
-                                className={`inline-flex h-10 w-10 items-center justify-center rounded-full text-3xl leading-none transition ${
-                                  reactedByMe
-                                    ? isMine
-                                      ? "bg-white/25 text-white"
-                                      : "bg-[#CCFBF1] text-[#0F766E]"
-                                    : isMine
-                                      ? "bg-white/15 text-white/90 hover:bg-white/25"
-                                      : "bg-white text-[#374151] hover:bg-[#F3F4F6]"
+                                className={`inline-flex min-h-6 min-w-8 items-center justify-center gap-1 rounded-full px-2 text-sm leading-none ring-2 transition ${
+                                  isMine
+                                    ? reactedByMe
+                                      ? "bg-white/30 text-white ring-[#2A9FD6] hover:bg-white/35"
+                                      : "bg-white/20 text-white ring-[#2A9FD6] hover:bg-white/25"
+                                    : reactedByMe
+                                      ? "bg-[#CCFBF1] text-[#0F766E] ring-[#EFFFFD] hover:bg-[#C5F7EE]"
+                                      : "bg-[#D9F7F2] text-[#0F766E] ring-[#EFFFFD] hover:bg-[#CCFBF1]"
                                 }`}
                                 title={group.reactions
                                   .map(
@@ -3488,18 +3779,33 @@ export default function ChatConversationClient({
                                   )
                                   .join(", ")}
                               >
-                                {group.emoji} {group.count}
+                                <span className="text-base">
+                                  {group.emoji}
+                                </span>
+                                {group.count > 1 ? (
+                                  <span className="text-[11px] font-bold">
+                                    {group.count}
+                                  </span>
+                                ) : null}
                               </button>
                             );
                           })}
                         </div>
                       ) : null}
 
-                      <div className="mt-2 flex items-center justify-between gap-3">
+                      <div
+                        className={`relative z-10 mt-1.5 flex items-center justify-end gap-1.5 pl-8 ${
+                          isMine ? "text-white/70" : "text-[#6B7280]/75"
+                        }`}
+                      >
+                        {!message.isDeleted && message.editedAt ? (
+                          <p className="text-[10.5px] leading-none opacity-80">
+                            Edited
+                          </p>
+                        ) : null}
+
                         <p
-                          className={`text-xs ${
-                            isMine ? "text-white/75" : "text-[#6B7280]"
-                          }`}
+                          className="text-[10.5px] leading-none opacity-90"
                         >
                           {new Date(message.createdAt).toLocaleTimeString([], {
                             hour: "2-digit",
@@ -3507,56 +3813,11 @@ export default function ChatConversationClient({
                           })}
                         </p>
 
-                        <div className="flex items-center gap-2">
-                          {!message.isDeleted ? (
-                            <div className="relative">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setActiveReactionPickerMessageId((current) =>
-                                    current === message.id ? null : message.id,
-                                  )
-                                }
-                                className={`inline-flex h-10 w-10 items-center justify-center rounded-full text-3xl leading-none transition ${
-                                  isMine
-                                    ? "text-white/80 hover:bg-white/15"
-                                    : "text-[#6B7280] hover:bg-white"
-                                }`}
-                                aria-label="React to message"
-                                title="React"
-                              >
-                                ☺
-                              </button>
-
-                              {isReactionPickerOpen ? (
-                                <div
-                                  className={`absolute bottom-7 z-20 flex gap-1 rounded-2xl border border-[#E5E7EB] bg-white p-2 shadow-lg ${
-                                    isMine ? "right-0" : "left-0"
-                                  }`}
-                                >
-                                  {QUICK_REACTIONS.map((emoji) => (
-                                    <button
-                                      key={emoji}
-                                      type="button"
-                                      onClick={() =>
-                                        void handleReaction(message, emoji)
-                                      }
-                                      className="rounded-xl px-4 py-3 text-3xl transition hover:bg-[#F3F4F6]"
-                                    >
-                                      {emoji}
-                                    </button>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </div>
-                          ) : null}
-
-                          {isMine && receiptLabel ? (
-                            <p className="text-xs text-white/80">
-                              {receiptLabel}
-                            </p>
-                          ) : null}
-                        </div>
+                        {isMine && receiptLabel ? (
+                          <p className="text-[10.5px] leading-none text-white/75">
+                            {receiptLabel}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -3569,8 +3830,46 @@ export default function ChatConversationClient({
 
           <div className="border-t border-[#E5E7EB] px-4 py-4 md:px-6">
             {selectedFile && !isRecordingVoice && !isRecordingVideo ? (
-              <div className="mb-3 flex items-center justify-between rounded-2xl border border-[#D1D5DB] bg-[#F9FAFB] px-4 py-3 text-sm text-[#374151]">
-                <span className="truncate">{selectedFile.name}</span>
+              <div className="mb-3 flex items-center gap-3 rounded-[22px] bg-[#F9FAFB] p-3 text-sm text-[#374151] shadow-sm ring-1 ring-[#E5E7EB]">
+                <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white ring-1 ring-[#E5E7EB]">
+                  {getSelectedFileKind(selectedFile) === "image" &&
+                  selectedFilePreviewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={selectedFilePreviewUrl}
+                      alt={selectedFile.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : null}
+
+                  {getSelectedFileKind(selectedFile) === "video" &&
+                  selectedFilePreviewUrl ? (
+                    <video
+                      src={selectedFilePreviewUrl}
+                      className="h-full w-full object-cover"
+                      muted
+                    />
+                  ) : null}
+
+                  {getSelectedFileKind(selectedFile) === "audio" ? (
+                    <Music className="h-7 w-7 text-[#2A9FD6]" />
+                  ) : null}
+
+                  {getSelectedFileKind(selectedFile) === "file" ? (
+                    <FileText className="h-7 w-7 text-[#2A9FD6]" />
+                  ) : null}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[#1F2937]">
+                    {selectedFile.name}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-[#6B7280]">
+                    {selectedFile.type || "File"} ·{" "}
+                    {formatFileSize(selectedFile.size)}
+                  </p>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -3579,9 +3878,10 @@ export default function ChatConversationClient({
                       fileInputRef.current.value = "";
                     }
                   }}
-                  className="ml-3 shrink-0 rounded-lg px-2 py-1 text-xs text-[#DC2626] hover:bg-[#EFFFFD]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#DC2626] transition hover:bg-red-50"
+                  aria-label="Remove selected file"
                 >
-                  {t("common.close")}
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             ) : null}
@@ -3882,6 +4182,61 @@ export default function ChatConversationClient({
             </div>
           ) : null}
 
+          {messagePendingDelete ? (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/35 px-4 backdrop-blur-sm">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-message-title"
+                className="w-full max-w-sm rounded-[28px] bg-white p-5 text-[#1F2937] shadow-[0_24px_70px_rgba(15,23,42,0.24)]"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3
+                      id="delete-message-title"
+                      className="text-lg font-bold text-[#111827]"
+                    >
+                      Delete message?
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-[#6B7280]">
+                      This message will be deleted from the chat for everyone.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setMessagePendingDelete(null)}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F8FAFC] text-[#6B7280] transition hover:bg-[#F3F4F6] hover:text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#2A9FD6]/40"
+                    aria-label="Cancel delete"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMessagePendingDelete(null)}
+                    className="rounded-full bg-[#F3F4F6] px-4 py-2 text-sm font-semibold text-[#374151] transition hover:bg-[#E5E7EB] focus:outline-none focus:ring-2 focus:ring-[#2A9FD6]/40"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeletingMessageId === messagePendingDelete.id}
+                    onClick={() => void handleDeleteMessage(messagePendingDelete)}
+                    className="inline-flex items-center gap-2 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-red-400"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {isDeletingMessageId === messagePendingDelete.id
+                      ? "Deleting..."
+                      : "Delete"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           <ProfileSidebar
             isOpen={isProfileSidebarOpen}
             onClose={() => setIsProfileSidebarOpen(false)}
@@ -3902,13 +4257,13 @@ export default function ChatConversationClient({
               fullName: member.user.fullName,
               avatarUrl: member.user.avatarUrl,
             }))}
-            chatKey={chatKey}
             requestedCallType={requestedProfileCallType}
             onRequestedCallHandled={() => setRequestedProfileCallType(null)}
             onStartCall={(type) => {
               void handleStartCall(type);
             }}
           />
+          </div>
         </div>
 
         <MainUserProfilePanel />

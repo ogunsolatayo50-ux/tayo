@@ -62,18 +62,6 @@ export class UsersService {
     return user;
   }
 
-  async updateIdentityKey(userId: string, publicIdentityKey: string) {
-    if (!publicIdentityKey?.trim()) {
-      throw new BadRequestException('Public identity key is required.');
-    }
-
-    return this.prisma.user.update({
-      where: { id: userId },
-      data: { publicIdentityKey },
-      include: { settings: true },
-    });
-  }
-
   async updateMyProfile(userId: string, dto: UpdateUserProfileDto) {
     const updateData: Prisma.UserUpdateInput = {};
 
@@ -133,6 +121,14 @@ export class UsersService {
     });
   }
 
+  async updateAvatarUrl(userId: string, avatarUrl: string) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { avatarUrl },
+      include: { settings: true },
+    });
+  }
+
   async getUserSettings(userId: string) {
     const settings = await this.prisma.userSettings.findUnique({
       where: { userId },
@@ -147,6 +143,12 @@ export class UsersService {
         themeCode: 'minimalism',
         chatBackgroundTheme: 'default',
         profileFrameStyle: 'curved-square',
+        notificationsEnabled: true,
+        messagePreviewEnabled: true,
+        notificationSound: true,
+        lastSeenPrivacy: 'contacts',
+        profilePhotoPrivacy: 'everyone',
+        readReceiptsEnabled: true,
       },
     });
   }
@@ -159,6 +161,12 @@ export class UsersService {
       themeCode: dto.themeCode ?? 'minimalism',
       chatBackgroundTheme: dto.chatBackgroundTheme ?? 'default',
       profileFrameStyle: dto.profileFrameStyle ?? 'curved-square',
+      notificationsEnabled: dto.notificationsEnabled ?? true,
+      messagePreviewEnabled: dto.messagePreviewEnabled ?? true,
+      notificationSound: dto.notificationSound ?? true,
+      lastSeenPrivacy: dto.lastSeenPrivacy ?? 'contacts',
+      profilePhotoPrivacy: dto.profilePhotoPrivacy ?? 'everyone',
+      readReceiptsEnabled: dto.readReceiptsEnabled ?? true,
     };
 
     if (dto.languageCode) updateData.languageCode = dto.languageCode;
@@ -168,6 +176,24 @@ export class UsersService {
     }
     if (dto.profileFrameStyle) {
       updateData.profileFrameStyle = dto.profileFrameStyle;
+    }
+    if (dto.notificationsEnabled !== undefined) {
+      updateData.notificationsEnabled = dto.notificationsEnabled;
+    }
+    if (dto.messagePreviewEnabled !== undefined) {
+      updateData.messagePreviewEnabled = dto.messagePreviewEnabled;
+    }
+    if (dto.notificationSound !== undefined) {
+      updateData.notificationSound = dto.notificationSound;
+    }
+    if (dto.lastSeenPrivacy) {
+      updateData.lastSeenPrivacy = dto.lastSeenPrivacy;
+    }
+    if (dto.profilePhotoPrivacy) {
+      updateData.profilePhotoPrivacy = dto.profilePhotoPrivacy;
+    }
+    if (dto.readReceiptsEnabled !== undefined) {
+      updateData.readReceiptsEnabled = dto.readReceiptsEnabled;
     }
 
     return this.prisma.userSettings.upsert({

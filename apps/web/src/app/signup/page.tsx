@@ -13,7 +13,6 @@ type SignupResponse = {
     fullName: string;
     phoneNumber: string;
     avatarUrl?: string | null;
-    publicIdentityKey?: string | null;
     createdAt: string;
     updatedAt?: string;
     settings?: {
@@ -118,8 +117,8 @@ export default function SignupPage() {
                 Scalable foundation
               </p>
               <p className="mt-2 text-sm text-white/90">
-                Built for real-time chat, encrypted messaging, private media,
-                groups, and future mobile apps.
+                Built for real-time chat, private media, groups, and future
+                mobile apps.
               </p>
             </div>
           </section>

@@ -7,7 +7,7 @@ import { randomUUID } from 'crypto';
 import { createReadStream } from 'fs';
 import { mkdir, stat, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
-import sharp from 'sharp';
+import * as sharp from 'sharp';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatsService } from '../chats/chats.service';
 
@@ -27,7 +27,17 @@ export type StoredMediaFile = {
   messageType: 'image' | 'audio' | 'video' | 'file';
 };
 
+export type StoredStoryFile = {
+  url: string;
+  storageKey: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  mediaType: 'image';
+};
+
 const DEFAULT_MAX_FILE_SIZE_MB = 100;
+const DEFAULT_MAX_STORY_IMAGE_SIZE_MB = 15;
 
 const ALLOWED_MIME_TYPES = new Set([
   // Encrypted Babble uploads
@@ -59,6 +69,8 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/zip',
 ]);
 
@@ -91,7 +103,43 @@ const ALLOWED_EXTENSIONS = new Set([
   '.docx',
   '.xls',
   '.xlsx',
+  '.ppt',
+  '.pptx',
   '.zip',
+]);
+
+const MIME_TYPES_BY_EXTENSION = new Map([
+  ['.babble', 'application/octet-stream'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.png', 'image/png'],
+  ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'],
+  ['.webm', 'video/webm'],
+  ['.ogg', 'audio/ogg'],
+  ['.mp3', 'audio/mpeg'],
+  ['.m4a', 'audio/mp4'],
+  ['.wav', 'audio/wav'],
+  ['.mp4', 'video/mp4'],
+  ['.mov', 'video/quicktime'],
+  ['.pdf', 'application/pdf'],
+  ['.txt', 'text/plain'],
+  ['.doc', 'application/msword'],
+  [
+    '.docx',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ],
+  ['.xls', 'application/vnd.ms-excel'],
+  [
+    '.xlsx',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ],
+  ['.ppt', 'application/vnd.ms-powerpoint'],
+  [
+    '.pptx',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  ],
+  ['.zip', 'application/zip'],
 ]);
 
 @Injectable()
@@ -102,12 +150,26 @@ export class MediaStorageService {
     'messages',
   );
 
+  private readonly storyUploadRoot = join(
+    process.cwd(),
+    'private-uploads',
+    'stories',
+  );
+
   private readonly publicBaseUrl =
     process.env.MEDIA_MESSAGE_BASE_URL ??
     'http://localhost:4000/media/messages';
 
+  private readonly storyPublicBaseUrl =
+    process.env.MEDIA_STORY_BASE_URL ?? 'http://localhost:4000/media/stories';
+
   private readonly maxFileSizeBytes =
     Number(process.env.MAX_UPLOAD_MB ?? DEFAULT_MAX_FILE_SIZE_MB) * 1024 * 1024;
+
+  private readonly maxStoryFileSizeBytes =
+    Number(process.env.MAX_STORY_IMAGE_MB ?? DEFAULT_MAX_STORY_IMAGE_SIZE_MB) *
+    1024 *
+    1024;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -118,9 +180,13 @@ export class MediaStorageService {
     this.validateFile(file);
 
     const originalExtension = extname(file.originalname).toLowerCase();
-    const messageType = this.getMessageType(file.mimetype);
+    const normalizedMimeType = this.resolveMimeType(
+      file.mimetype,
+      originalExtension,
+    );
+    const messageType = this.getMessageType(normalizedMimeType);
     const isImage = messageType === 'image';
-    const shouldOptimizeImage = isImage && file.mimetype !== 'image/gif';
+    const shouldOptimizeImage = isImage && normalizedMimeType !== 'image/gif';
 
     const storageKey = shouldOptimizeImage
       ? `${randomUUID()}.webp`
@@ -136,13 +202,35 @@ export class MediaStorageService {
       await writeFile(storedPath, file.buffer);
     }
 
+    const storedFileStat = await stat(storedPath);
+
     return {
       url: `${this.publicBaseUrl}/${storageKey}`,
       storageKey,
       fileName: file.originalname,
-      mimeType: shouldOptimizeImage ? 'image/webp' : file.mimetype,
-      size: file.size,
+      mimeType: shouldOptimizeImage ? 'image/webp' : normalizedMimeType,
+      size: storedFileStat.size,
       messageType,
+    };
+  }
+
+  async storeStoryImage(file: UploadedMediaFile): Promise<StoredStoryFile> {
+    this.validateStoryImage(file);
+
+    const storageKey = `${randomUUID()}.webp`;
+    const storedPath = join(this.storyUploadRoot, storageKey);
+
+    await mkdir(this.storyUploadRoot, { recursive: true });
+    await this.optimizeAndSaveImage(file.buffer, storedPath);
+    const storedFileStat = await stat(storedPath);
+
+    return {
+      url: `${this.storyPublicBaseUrl}/${storageKey}`,
+      storageKey,
+      fileName: file.originalname,
+      mimeType: 'image/webp',
+      size: storedFileStat.size,
+      mediaType: 'image',
     };
   }
 
@@ -171,8 +259,10 @@ export class MediaStorageService {
 
     const filePath = join(this.uploadRoot, storageKey);
 
+    let fileStat;
+
     try {
-      await stat(filePath);
+      fileStat = await stat(filePath);
     } catch {
       throw new NotFoundException('Media file not found.');
     }
@@ -181,7 +271,53 @@ export class MediaStorageService {
       stream: createReadStream(filePath),
       fileName: message.fileName ?? storageKey,
       mimeType: message.mediaMimeType ?? 'application/octet-stream',
-      size: message.mediaSize ?? undefined,
+      size: fileStat.size,
+    };
+  }
+
+  async getStoryMediaForUser(storageKey: string, userId: string) {
+    if (!this.isSafeStorageKey(storageKey)) {
+      throw new BadRequestException('Invalid media key.');
+    }
+
+    const now = new Date();
+    const story = await this.prisma.story.findFirst({
+      where: {
+        mediaStorageKey: storageKey,
+        deletedAt: null,
+        expiresAt: {
+          gt: now,
+        },
+      },
+      select: {
+        ownerId: true,
+        fileName: true,
+        mimeType: true,
+        size: true,
+      },
+    });
+
+    if (!story) {
+      throw new NotFoundException('Story media not found.');
+    }
+
+    await this.assertCanAccessStoryOwner(story.ownerId, userId);
+
+    const filePath = join(this.storyUploadRoot, storageKey);
+
+    let fileStat;
+
+    try {
+      fileStat = await stat(filePath);
+    } catch {
+      throw new NotFoundException('Story media file not found.');
+    }
+
+    return {
+      stream: createReadStream(filePath),
+      fileName: story.fileName ?? storageKey,
+      mimeType: story.mimeType ?? 'image/webp',
+      size: fileStat.size,
     };
   }
 
@@ -198,10 +334,6 @@ export class MediaStorageService {
       throw new BadRequestException('File name is required.');
     }
 
-    if (!file.mimetype) {
-      throw new BadRequestException('File type is required.');
-    }
-
     if (file.size > this.maxFileSizeBytes) {
       throw new BadRequestException(
         `File is too large. Maximum size is ${
@@ -212,7 +344,13 @@ export class MediaStorageService {
 
     const extension = extname(file.originalname).toLowerCase();
 
-    if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
+    const normalizedMimeType = this.resolveMimeType(file.mimetype, extension);
+
+    if (!normalizedMimeType) {
+      throw new BadRequestException('File type is required.');
+    }
+
+    if (!ALLOWED_MIME_TYPES.has(normalizedMimeType)) {
       throw new BadRequestException('This file type is not allowed.');
     }
 
@@ -221,26 +359,119 @@ export class MediaStorageService {
     }
   }
 
+  private validateStoryImage(file: UploadedMediaFile) {
+    if (!file) {
+      throw new BadRequestException('Image is required.');
+    }
+
+    if (!file.buffer) {
+      throw new BadRequestException('Image buffer is missing.');
+    }
+
+    if (!file.originalname) {
+      throw new BadRequestException('Image name is required.');
+    }
+
+    if (!file.mimetype) {
+      throw new BadRequestException('Image type is required.');
+    }
+
+    if (file.size > this.maxStoryFileSizeBytes) {
+      throw new BadRequestException(
+        `Story image is too large. Maximum size is ${
+          process.env.MAX_STORY_IMAGE_MB ?? DEFAULT_MAX_STORY_IMAGE_SIZE_MB
+        }MB.`,
+      );
+    }
+
+    const extension = extname(file.originalname).toLowerCase();
+    const allowedStoryMimeTypes = new Set([
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]);
+    const allowedStoryExtensions = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+
+    if (!allowedStoryMimeTypes.has(file.mimetype)) {
+      throw new BadRequestException(
+        'Only jpg, png, and webp stories are supported.',
+      );
+    }
+
+    if (!allowedStoryExtensions.has(extension)) {
+      throw new BadRequestException(
+        'Only jpg, png, and webp stories are supported.',
+      );
+    }
+  }
+
   private getMessageType(
     mimeType: string,
   ): 'image' | 'audio' | 'video' | 'file' {
-    if (mimeType.startsWith('image/')) {
+    const normalizedMimeType = this.normalizeMimeType(mimeType);
+
+    if (normalizedMimeType.startsWith('image/')) {
       return 'image';
     }
 
-    if (mimeType.startsWith('audio/')) {
+    if (normalizedMimeType.startsWith('audio/')) {
       return 'audio';
     }
 
-    if (mimeType.startsWith('video/')) {
+    if (normalizedMimeType.startsWith('video/')) {
       return 'video';
     }
 
     return 'file';
   }
 
+  private normalizeMimeType(mimeType?: string | null) {
+    return mimeType?.split(';')[0]?.trim().toLowerCase() ?? '';
+  }
+
+  private resolveMimeType(mimeType: string | undefined, extension: string) {
+    const normalizedMimeType = this.normalizeMimeType(mimeType);
+    const inferredMimeType = MIME_TYPES_BY_EXTENSION.get(extension);
+
+    if (
+      (!normalizedMimeType ||
+        normalizedMimeType === 'application/octet-stream') &&
+      inferredMimeType
+    ) {
+      return inferredMimeType;
+    }
+
+    return normalizedMimeType;
+  }
+
   private isSafeStorageKey(storageKey: string) {
     return /^[a-f0-9-]+\.[a-z0-9]+$/i.test(storageKey);
+  }
+
+  private async assertCanAccessStoryOwner(ownerId: string, userId: string) {
+    if (ownerId === userId) {
+      return;
+    }
+
+    const sharedChat = await this.prisma.chatMember.findFirst({
+      where: {
+        userId,
+        chat: {
+          members: {
+            some: {
+              userId: ownerId,
+            },
+          },
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!sharedChat) {
+      throw new NotFoundException('Story media not found.');
+    }
   }
 
   private async optimizeAndSaveImage(buffer: Buffer, outputPath: string) {

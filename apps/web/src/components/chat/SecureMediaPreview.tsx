@@ -4,21 +4,22 @@ import {
   type PointerEvent,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
 import Image from "next/image";
+import { AlertCircle, Download, FileText } from "lucide-react";
 import WaveSurfer from "wavesurfer.js";
 import { getStoredAccessToken } from "@/lib/auth-storage";
 import { API_BASE_URL, apiUrl } from "@/lib/api";
-import { decryptUploadedFile } from "@/lib/e2ee";
 import { useAppSettings } from "@/components/settings/AppSettingsProvider";
 
 type SecureMediaPreviewProps = {
   url: string;
-  encryptedMetadata?: string | null;
-  chatKey: string | null;
+  fileName?: string | null;
+  fileSize?: number | null;
+  mediaKind?: "image" | "audio" | "video" | "file" | null;
+  mimeType?: string | null;
   isMine: boolean;
   avatarUrl?: string | null;
   senderName?: string;
@@ -101,17 +102,6 @@ function VoiceMessageSentIcon({ className = "h-12 w-7" }: ExactIconProps) {
   );
 }
 
-function looksEncryptedMetadata(value?: string | null) {
-  if (!value) return false;
-
-  try {
-    const parsed = JSON.parse(value) as { type?: string };
-    return parsed.type === "encrypted-text";
-  } catch {
-    return false;
-  }
-}
-
 function normalizeMediaUrl(url: string) {
   if (url.startsWith("http://localhost:4000")) {
     return url.replace("http://localhost:4000", API_BASE_URL);
@@ -134,8 +124,44 @@ function formatMediaDuration(seconds: number) {
   return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
 }
 
+function formatFileSize(size?: number | null) {
+  if (!Number.isFinite(size ?? 0) || !size || size <= 0) return "";
+
+  const units = ["B", "KB", "MB", "GB"];
+  let value = size;
+  let unitIndex = 0;
+
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+
+  return `${value.toFixed(unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
+function normalizeMimeType(value?: string | null) {
+  return value?.split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+function getResolvedMediaKind(
+  mediaKind?: SecureMediaPreviewProps["mediaKind"],
+  mimeType?: string | null,
+) {
+  if (mediaKind) return mediaKind;
+
+  const normalizedMimeType = normalizeMimeType(mimeType);
+
+  if (normalizedMimeType.startsWith("image/")) return "image";
+  if (normalizedMimeType.startsWith("audio/")) return "audio";
+  if (normalizedMimeType.startsWith("video/")) return "video";
+
+  return "file";
+}
+
 function getSelectedFrameClasses(frameStyle: string) {
-  return frameStyle === "circle" ? "rounded-full" : "rounded-[34px]";
+  if (frameStyle === "circle") return "rounded-full";
+  if (frameStyle === "curved-rhombus") return "rotate-45 rounded-[22%]";
+  return "rounded-[34px]";
 }
 
 function LoadingMediaSkeleton({ isMine }: { isMine: boolean }) {
@@ -147,6 +173,143 @@ function LoadingMediaSkeleton({ isMine }: { isMine: boolean }) {
     >
       <span className="h-2 w-2 animate-pulse rounded-full bg-current" />
       Loading media...
+    </div>
+  );
+}
+
+function FileAttachmentCard({
+  fileName,
+  fileSize,
+  mimeType,
+  objectUrl,
+  sourceUrl,
+  errorMessage,
+  isMine,
+}: {
+  fileName: string;
+  fileSize?: number | null;
+  mimeType?: string | null;
+  objectUrl?: string | null;
+  sourceUrl?: string | null;
+  errorMessage?: string;
+  isMine: boolean;
+}) {
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const sizeLabel = formatFileSize(fileSize);
+  const detailLabel = [mimeType, sizeLabel].filter(Boolean).join(" · ");
+  const canDownload = Boolean(objectUrl || sourceUrl);
+
+  const handleDownload = useCallback(async () => {
+    if (objectUrl) {
+      return;
+    }
+
+    if (!sourceUrl || isDownloading) {
+      return;
+    }
+
+    try {
+      setIsDownloading(true);
+      setDownloadError("");
+
+      const token = getStoredAccessToken();
+      const response = await fetch(normalizeMediaUrl(sourceUrl), {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+
+      if (!response.ok) {
+        throw new Error("Could not download file.");
+      }
+
+      const blob = await response.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl;
+      anchor.download = fileName || "attachment";
+      anchor.rel = "noreferrer";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    } catch (error) {
+      console.error(error);
+      setDownloadError(
+        error instanceof Error ? error.message : "Could not download file.",
+      );
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [fileName, isDownloading, objectUrl, sourceUrl]);
+  const visibleError = errorMessage || downloadError;
+
+  return (
+    <div
+      className={`mt-2 flex max-w-[min(360px,calc(100vw-56px))] items-center gap-3 rounded-[22px] px-3 py-3 shadow-sm ${
+        isMine
+          ? "border border-[#2A9FD6]/15 bg-white text-[#1F2937]"
+          : "bg-white text-[#1F2937]"
+      }`}
+    >
+      <span
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
+          isMine ? "bg-[#EFFFFD] text-[#2A9FD6]" : "bg-[#EFFFFD] text-[#2A9FD6]"
+        }`}
+        aria-hidden="true"
+      >
+        {visibleError ? (
+          <AlertCircle className="h-5 w-5" />
+        ) : (
+          <FileText className="h-5 w-5" />
+        )}
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">
+          {fileName || "Attachment"}
+        </span>
+        <span
+          className={`mt-0.5 block truncate text-xs ${
+            isMine ? "text-[#6B7280]" : "text-[#6B7280]"
+          }`}
+        >
+          {visibleError ||
+            (isDownloading ? "Downloading..." : detailLabel) ||
+            "File attachment"}
+        </span>
+      </span>
+
+      {objectUrl ? (
+        <a
+          href={objectUrl}
+          download={fileName || "attachment"}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+            isMine
+              ? "bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+              : "bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+          }`}
+          aria-label="Download file"
+          title="Download"
+        >
+          <Download className="h-4 w-4" />
+        </a>
+      ) : canDownload ? (
+        <button
+          type="button"
+          onClick={handleDownload}
+          disabled={isDownloading}
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-60 ${
+            isMine
+              ? "bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+              : "bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+          }`}
+          aria-label="Download file"
+          title="Download"
+        >
+          <Download className="h-4 w-4" />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -552,6 +715,7 @@ function VideoMessagePlayer({ media }: { media: MediaState }) {
   const { settings } = useAppSettings();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [hasPlaybackError, setHasPlaybackError] = useState(false);
   const frameClassName = getSelectedFrameClasses(settings.profileFrameStyle);
 
   async function togglePlayback() {
@@ -579,21 +743,35 @@ function VideoMessagePlayer({ media }: { media: MediaState }) {
         <div
           className={`absolute inset-0 overflow-hidden bg-black ${frameClassName}`}
         >
-          <video
-            ref={videoRef}
-            preload="metadata"
-            playsInline
-            onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
-            onEnded={() => setIsPlaying(false)}
-            className="h-full w-full object-cover"
-          >
-            <source src={media.objectUrl} type={media.mimeType} />
-            Your browser does not support video playback.
-          </video>
+          {hasPlaybackError ? (
+            <div className="flex h-full w-full items-center justify-center px-5 text-center text-sm font-semibold text-white/85">
+              Could not play this video.
+            </div>
+          ) : (
+            <video
+              key={media.objectUrl}
+              ref={videoRef}
+              src={media.objectUrl}
+              preload="metadata"
+              playsInline
+              onLoadedMetadata={() => setHasPlaybackError(false)}
+              onError={() => {
+                setHasPlaybackError(true);
+                setIsPlaying(false);
+              }}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              onEnded={() => setIsPlaying(false)}
+              className={`h-full w-full object-cover ${
+                settings.profileFrameStyle === "curved-rhombus"
+                  ? "-rotate-45 scale-150"
+                  : ""
+              }`}
+            />
+          )}
         </div>
 
-        {!isPlaying ? (
+        {!isPlaying && !hasPlaybackError ? (
           <span className="absolute bottom-2 left-1/2 z-10 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full bg-white/90 text-sm text-black shadow">
             ▶
           </span>
@@ -605,8 +783,10 @@ function VideoMessagePlayer({ media }: { media: MediaState }) {
 
 export default function SecureMediaPreview({
   url,
-  encryptedMetadata,
-  chatKey,
+  fileName,
+  fileSize,
+  mediaKind,
+  mimeType,
   isMine,
   avatarUrl,
   senderName,
@@ -614,27 +794,19 @@ export default function SecureMediaPreview({
   const [media, setMedia] = useState<MediaState | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
-
-  const isEncrypted = useMemo(
-    () => looksEncryptedMetadata(encryptedMetadata),
-    [encryptedMetadata],
-  );
+  const resolvedMediaKind = getResolvedMediaKind(mediaKind, mimeType);
+  const displayFileName = fileName || "download";
 
   useEffect(() => {
     let isActive = true;
     let nextObjectUrl = "";
 
     async function loadMedia() {
-      if (isEncrypted && !chatKey) {
-        if (isActive) {
-          setErrorMessage("Encryption key is not ready for this media.");
-          setIsLoading(false);
+      try {
+        if (!url) {
+          throw new Error("Media URL is missing.");
         }
 
-        return;
-      }
-
-      try {
         setIsLoading(true);
         setErrorMessage("");
 
@@ -651,21 +823,19 @@ export default function SecureMediaPreview({
 
         const blob = await response.blob();
 
-        const decryptedMedia = isEncrypted
-          ? await decryptUploadedFile(blob, encryptedMetadata, chatKey!)
-          : {
-              blob,
-              fileName: encryptedMetadata || "download",
-              mimeType: blob.type || "application/octet-stream",
-            };
+        const mediaFile = {
+          blob,
+          fileName: displayFileName,
+          mimeType: blob.type || mimeType || "application/octet-stream",
+        };
 
-        nextObjectUrl = URL.createObjectURL(decryptedMedia.blob);
+        nextObjectUrl = URL.createObjectURL(mediaFile.blob);
 
         if (isActive) {
           setMedia({
             objectUrl: nextObjectUrl,
-            fileName: decryptedMedia.fileName,
-            mimeType: decryptedMedia.mimeType,
+            fileName: mediaFile.fileName,
+            mimeType: mediaFile.mimeType,
           });
         }
       } catch (error) {
@@ -683,6 +853,13 @@ export default function SecureMediaPreview({
       }
     }
 
+    if (resolvedMediaKind === "file") {
+      setMedia(null);
+      setIsLoading(false);
+      setErrorMessage(url ? "" : "Attachment unavailable.");
+      return;
+    }
+
     void loadMedia();
 
     return () => {
@@ -692,17 +869,50 @@ export default function SecureMediaPreview({
         URL.revokeObjectURL(nextObjectUrl);
       }
     };
-  }, [url, encryptedMetadata, chatKey, isEncrypted]);
+  }, [displayFileName, mimeType, resolvedMediaKind, url]);
 
   if (errorMessage) {
-    return <p className="mt-2 text-sm text-red-500">{errorMessage}</p>;
+    if (resolvedMediaKind === "file") {
+      return (
+        <FileAttachmentCard
+          fileName={displayFileName}
+          fileSize={fileSize}
+          mimeType={mimeType}
+          sourceUrl={url}
+          errorMessage={errorMessage}
+          isMine={isMine}
+        />
+      );
+    }
+
+    return (
+      <div
+        className={`mt-2 rounded-2xl px-3 py-2 text-sm ${
+          isMine ? "bg-white/15 text-white" : "bg-red-50 text-red-600"
+        }`}
+      >
+        {errorMessage}
+      </div>
+    );
   }
 
   if (isLoading || !media) {
+    if (resolvedMediaKind === "file") {
+      return (
+        <FileAttachmentCard
+          fileName={displayFileName}
+          fileSize={fileSize}
+          mimeType={mimeType}
+          sourceUrl={url}
+          isMine={isMine}
+        />
+      );
+    }
+
     return <LoadingMediaSkeleton isMine={isMine} />;
   }
 
-  if (media.mimeType.startsWith("image/")) {
+  if (resolvedMediaKind === "image" || media.mimeType.startsWith("image/")) {
     return (
       <a
         href={media.objectUrl}
@@ -724,7 +934,7 @@ export default function SecureMediaPreview({
     );
   }
 
-  if (media.mimeType.startsWith("audio/")) {
+  if (resolvedMediaKind === "audio" || media.mimeType.startsWith("audio/")) {
     return (
       <VoiceMessagePlayer
         key={media.objectUrl}
@@ -736,19 +946,18 @@ export default function SecureMediaPreview({
     );
   }
 
-  if (media.mimeType.startsWith("video/")) {
-    return <VideoMessagePlayer media={media} />;
+  if (resolvedMediaKind === "video" || media.mimeType.startsWith("video/")) {
+    return <VideoMessagePlayer key={media.objectUrl} media={media} />;
   }
 
   return (
-    <a
-      href={media.objectUrl}
-      download={media.fileName}
-      className={`mt-2 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm underline ${
-        isMine ? "bg-white/15 text-white" : "bg-white text-[#1F2937]"
-      }`}
-    >
-      <span>{media.fileName || "Download file"}</span>
-    </a>
+    <FileAttachmentCard
+      fileName={media.fileName}
+      fileSize={fileSize}
+      mimeType={media.mimeType}
+      objectUrl={media.objectUrl}
+      sourceUrl={url}
+      isMine={isMine}
+    />
   );
 }

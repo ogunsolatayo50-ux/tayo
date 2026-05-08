@@ -5,20 +5,12 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import GroupUserPicker from "@/components/chat/GroupUserPicker";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { apiFetch } from "@/lib/api";
-import {
-  encryptChatKeyForUser,
-  generateChatKey,
-  getStoredPrivateIdentityKey,
-  getStoredPublicIdentityKey,
-  storeChatKey,
-} from "@/lib/e2ee";
 
 type User = {
   id: string;
   fullName: string;
   phoneNumber: string;
   avatarUrl?: string | null;
-  publicIdentityKey?: string | null;
   createdAt: string;
 };
 
@@ -29,7 +21,6 @@ type CreatedChat = {
   members: {
     id: string;
     userId: string;
-    encryptedChatKey?: string | null;
     createdAt?: string;
     user?: User;
   }[];
@@ -65,67 +56,6 @@ export default function CreateChatForm({ onCreated }: CreateChatFormProps) {
     );
   }
 
-  async function loadUsers() {
-    const response = await apiFetch("/users", {
-      auth: true,
-    });
-
-    const data = await readJsonSafely(response);
-
-    if (!response.ok || !Array.isArray(data)) {
-      throw new Error("Could not load users for encryption.");
-    }
-
-    return data as User[];
-  }
-
-  async function buildEncryptedMemberKeys(memberIds: string[]) {
-    if (!user) {
-      throw new Error("User not found.");
-    }
-
-    const chatKey = await generateChatKey();
-    const myPrivateKey = getStoredPrivateIdentityKey(user.id);
-    const myPublicKey = getStoredPublicIdentityKey(user.id);
-
-    if (!myPrivateKey || !myPublicKey) {
-      throw new Error("Missing identity key. Please log out and log in again.");
-    }
-
-    const uniqueMemberIds = Array.from(new Set([...memberIds, user.id]));
-    const users = await loadUsers();
-
-    const encryptedMemberKeys = await Promise.all(
-      uniqueMemberIds.map(async (userId) => {
-        const matchedUser = users.find((item) => item.id === userId);
-        const publicIdentityKey =
-          userId === user.id ? myPublicKey : matchedUser?.publicIdentityKey;
-
-        if (!publicIdentityKey) {
-          throw new Error(
-            `${matchedUser?.fullName || "A selected user"} is missing an encryption key.`,
-          );
-        }
-
-        const encryptedChatKey = await encryptChatKeyForUser(
-          chatKey,
-          publicIdentityKey,
-          myPrivateKey,
-        );
-
-        return {
-          userId,
-          encryptedChatKey,
-        };
-      }),
-    );
-
-    return {
-      chatKey,
-      encryptedMemberKeys,
-    };
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage("");
@@ -148,10 +78,6 @@ export default function CreateChatForm({ onCreated }: CreateChatFormProps) {
     try {
       setIsSubmitting(true);
 
-      const { chatKey, encryptedMemberKeys } = await buildEncryptedMemberKeys(
-        selectedUserIds,
-      );
-
       const response = await apiFetch("/chats", {
         method: "POST",
         auth: true,
@@ -159,7 +85,6 @@ export default function CreateChatForm({ onCreated }: CreateChatFormProps) {
           name: name.trim(),
           isGroup,
           members: selectedUserIds,
-          encryptedMemberKeys,
         }),
       });
 
@@ -180,7 +105,6 @@ export default function CreateChatForm({ onCreated }: CreateChatFormProps) {
       }
 
       const createdChat = data as CreatedChat;
-      storeChatKey(createdChat.id, chatKey);
 
       setName("");
       setIsGroup(false);
@@ -191,7 +115,7 @@ export default function CreateChatForm({ onCreated }: CreateChatFormProps) {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "Could not create encrypted chat.",
+          : "Could not create chat.",
       );
     } finally {
       setIsSubmitting(false);

@@ -7,15 +7,6 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateChatDto } from './dto/create-chat.dto';
 
-type EncryptedMemberKey = {
-  userId: string;
-  encryptedChatKey: string;
-};
-
-type CreateChatPayload = CreateChatDto & {
-  encryptedMemberKeys?: EncryptedMemberKey[];
-};
-
 @Injectable()
 export class ChatsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -30,7 +21,6 @@ export class ChatsService {
               fullName: true,
               phoneNumber: true,
               avatarUrl: true,
-              publicIdentityKey: true,
               createdAt: true,
             },
           },
@@ -39,7 +29,7 @@ export class ChatsService {
     };
   }
 
-  async create(dto: CreateChatPayload, currentUserId: string) {
+  async create(dto: CreateChatDto, currentUserId: string) {
     if (!dto.name?.trim()) {
       throw new BadRequestException('Chat name is required.');
     }
@@ -66,7 +56,6 @@ export class ChatsService {
       },
       select: {
         id: true,
-        publicIdentityKey: true,
       },
     });
 
@@ -74,28 +63,6 @@ export class ChatsService {
       throw new BadRequestException(
         'One or more selected users were not found.',
       );
-    }
-
-    for (const selectedUser of users) {
-      if (!selectedUser.publicIdentityKey) {
-        throw new BadRequestException(
-          'Every selected user must have an encryption identity key.',
-        );
-      }
-    }
-
-    const encryptedKeyMap = new Map<string, string>();
-
-    for (const item of dto.encryptedMemberKeys ?? []) {
-      encryptedKeyMap.set(item.userId, item.encryptedChatKey);
-    }
-
-    for (const memberId of memberIds) {
-      if (!encryptedKeyMap.get(memberId)) {
-        throw new BadRequestException(
-          'Encrypted chat key is required for every member.',
-        );
-      }
     }
 
     if (!dto.isGroup) {
@@ -138,7 +105,6 @@ export class ChatsService {
         members: {
           create: memberIds.map((userId) => ({
             userId,
-            encryptedChatKey: encryptedKeyMap.get(userId) ?? null,
           })),
         },
       },
@@ -207,24 +173,6 @@ export class ChatsService {
       data: {
         lastMessage,
         lastMessageAt: new Date(),
-      },
-    });
-  }
-
-  async updateMemberEncryptedChatKey(
-    chatId: string,
-    userId: string,
-    encryptedChatKey: string,
-  ) {
-    return this.prisma.chatMember.update({
-      where: {
-        chatId_userId: {
-          chatId,
-          userId,
-        },
-      },
-      data: {
-        encryptedChatKey,
       },
     });
   }

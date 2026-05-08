@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AlertCircle, Bookmark, Loader2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/components/auth/AuthProvider";
+import StoriesDock from "@/components/stories/StoriesDock";
 import UserAvatar from "@/components/ui/UserAvatar";
 
 type ChatMember = {
@@ -47,10 +49,38 @@ type LatestMessageResponse = {
   messages?: LatestMessageItem[];
 };
 
+type SavedMessage = {
+  id: string;
+  chatId?: string;
+  chatName?: string;
+  content: string;
+  sender: string;
+  fileName?: string | null;
+  type?: string | null;
+  mediaMimeType?: string | null;
+  mediaSize?: number | null;
+  createdAt: string;
+  savedAt?: string;
+};
+
+type SavedMessagesResponse = {
+  messages?: SavedMessage[];
+};
+
 type Props = {
   activeChatId?: string;
   refreshKey?: number;
+  showStoriesInline?: boolean;
 };
+
+type ChatCategory = "personal" | "group" | "work" | "call-logs";
+
+const CHAT_CATEGORIES: Array<{ code: ChatCategory; label: string }> = [
+  { code: "personal", label: "Personal" },
+  { code: "group", label: "Group" },
+  { code: "work", label: "Work" },
+  { code: "call-logs", label: "Call logs" },
+];
 
 type ExactIconProps = {
   className?: string;
@@ -280,15 +310,79 @@ function getLastMessagePreview(
   };
 }
 
-export default function ChatList({ activeChatId, refreshKey }: Props) {
+function isLegacyEncryptedTextPayload(value: string) {
+  try {
+    const parsed = JSON.parse(value) as { type?: string };
+    return parsed.type === "encrypted-text";
+  } catch {
+    return false;
+  }
+}
+
+function getSavedMessagePreview(message: SavedMessage) {
+  if (message.fileName) return message.fileName;
+
+  const content = message.content?.trim() ?? "";
+
+  if (!content) return "Saved message";
+  if (isLegacyEncryptedTextPayload(content)) return "Legacy encrypted message";
+  if (content.startsWith("/media/") || content.startsWith("http")) {
+    return message.mediaMimeType || "Saved attachment";
+  }
+
+  return content;
+}
+
+function formatSavedMessageDate(value?: string) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  return date.toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export default function ChatList({
+  activeChatId,
+  refreshKey,
+  showStoriesInline = true,
+}: Props) {
   const { user } = useAuth();
   const router = useRouter();
 
   const [chats, setChats] = useState<Chat[]>([]);
   const [latestMessageLookup, setLatestMessageLookup] =
     useState<LatestMessageLookup>({});
+  const [activeCategory, setActiveCategory] =
+    useState<ChatCategory>("personal");
+  const [globalQuery, setGlobalQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isSavedOpen, setIsSavedOpen] = useState(false);
+  const [savedMessages, setSavedMessages] = useState<SavedMessage[]>([]);
+  const [isLoadingSaved, setIsLoadingSaved] = useState(false);
+  const [savedErrorMessage, setSavedErrorMessage] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    setGlobalQuery(window.sessionStorage.getItem("babbleGlobalSearch") ?? "");
+
+    function handleGlobalSearch(event: Event) {
+      const customEvent = event as CustomEvent<string>;
+      setGlobalQuery(customEvent.detail ?? "");
+    }
+
+    window.addEventListener("babble:global-search", handleGlobalSearch);
+
+    return () => {
+      window.removeEventListener("babble:global-search", handleGlobalSearch);
+    };
+  }, []);
 
   const inferLatestMessageKind = useCallback(async (chatId: string) => {
     try {
@@ -378,6 +472,35 @@ export default function ChatList({ activeChatId, refreshKey }: Props) {
     void loadChats();
   }, [loadChats, refreshKey]);
 
+  const loadSavedMessages = useCallback(async () => {
+    try {
+      setIsLoadingSaved(true);
+      setSavedErrorMessage("");
+
+      const response = await apiFetch("/messages/saved", { auth: true });
+      const data = (await response.json().catch(() => null)) as
+        | SavedMessagesResponse
+        | null;
+
+      if (!response.ok) {
+        throw new Error("Could not load saved messages.");
+      }
+
+      setSavedMessages(Array.isArray(data?.messages) ? data.messages : []);
+    } catch (error) {
+      console.error(error);
+      setSavedErrorMessage("Could not load saved messages.");
+    } finally {
+      setIsLoadingSaved(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSavedOpen) return;
+
+    void loadSavedMessages();
+  }, [isSavedOpen, loadSavedMessages, refreshKey]);
+
   function resolveChatName(chat: Chat) {
     if (!user) return chat.name;
 
@@ -406,8 +529,178 @@ export default function ChatList({ activeChatId, refreshKey }: Props) {
     return otherMember?.user.avatarUrl || null;
   }
 
+  function getChatCategory(chat: Chat): ChatCategory {
+    const preview = getLastMessagePreview(chat, latestMessageLookup[chat.id]);
+    const searchable = `${chat.name} ${chat.lastMessage ?? ""} ${preview.label}`
+      .trim()
+      .toLowerCase();
+
+    if (
+      searchable.includes("call") ||
+      searchable.includes("missed") ||
+      searchable.includes("voice call") ||
+      searchable.includes("video call")
+    ) {
+      return "call-logs";
+    }
+
+    if (chat.isGroup) {
+      return "group";
+    }
+
+    if (
+      searchable.includes("work") ||
+      searchable.includes("office") ||
+      searchable.includes("project") ||
+      searchable.includes("team")
+    ) {
+      return "work";
+    }
+
+    return "personal";
+  }
+
+  const displayedChats = (() => {
+    const query = globalQuery.trim().toLowerCase();
+
+    return chats.filter((chat) => {
+      const preview = getLastMessagePreview(
+        chat,
+        latestMessageLookup[chat.id],
+      );
+      const matchesCategory = getChatCategory(chat) === activeCategory;
+
+      if (!matchesCategory) return false;
+      if (!query) return true;
+
+      return `${resolveChatName(chat)} ${chat.name} ${preview.label}`
+        .toLowerCase()
+        .includes(query);
+    });
+  })();
+
   return (
-    <div className="space-y-2">
+    <div className="overflow-hidden rounded-[28px] bg-white p-3 shadow-sm ring-1 ring-[#E5E7EB]">
+      {showStoriesInline ? <StoriesDock variant="inline" /> : null}
+
+      <div className="mb-3">
+        <button
+          type="button"
+          onClick={() => setIsSavedOpen((current) => !current)}
+          className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2A9FD6] focus-visible:ring-offset-2 ${
+            isSavedOpen
+              ? "bg-[#EFFFFD] text-[#0F766E]"
+              : "bg-[#F8FAFC] text-[#374151] hover:bg-[#F3F4F6]"
+          }`}
+          aria-expanded={isSavedOpen}
+          aria-controls="chat-list-saved-messages"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-[#2A9FD6] shadow-sm">
+              <Bookmark size={16} />
+            </span>
+            <span className="truncate">Saved messages</span>
+          </span>
+          <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#2A9FD6]">
+            {savedMessages.length}
+          </span>
+        </button>
+
+        {isSavedOpen ? (
+          <div
+            id="chat-list-saved-messages"
+            className="mt-2 max-h-72 overflow-y-auto rounded-2xl bg-[#F8FAFC] p-2"
+          >
+            {isLoadingSaved ? (
+              <div className="flex items-center gap-2 px-3 py-3 text-sm text-[#6B7280]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#2A9FD6]" />
+                Loading saved messages...
+              </div>
+            ) : null}
+
+            {!isLoadingSaved && savedErrorMessage ? (
+              <div className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-3 text-sm text-red-600">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{savedErrorMessage}</span>
+              </div>
+            ) : null}
+
+            {!isLoadingSaved &&
+            !savedErrorMessage &&
+            savedMessages.length === 0 ? (
+              <p className="px-3 py-3 text-sm text-[#6B7280]">
+                Saved messages will appear here.
+              </p>
+            ) : null}
+
+            {!isLoadingSaved && !savedErrorMessage ? (
+              <div className="space-y-1.5">
+                {savedMessages.map((message) => (
+                  <button
+                    key={message.id}
+                    type="button"
+                    onClick={() => {
+                      if (message.chatId) router.push(`/chats/${message.chatId}`);
+                    }}
+                    disabled={!message.chatId}
+                    className="flex w-full min-w-0 items-start gap-2 rounded-xl bg-white px-3 py-2 text-left transition hover:bg-[#EFFFFD] disabled:cursor-not-allowed disabled:opacity-70"
+                  >
+                    <Bookmark className="mt-0.5 h-4 w-4 shrink-0 text-[#2A9FD6]" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-semibold text-[#111827]">
+                        {getSavedMessagePreview(message)}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[11px] text-[#6B7280]">
+                        {message.chatName || "Chat"} · {message.sender} ·{" "}
+                        {formatSavedMessageDate(
+                          message.savedAt ?? message.createdAt,
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-[#F5F7FA] p-1">
+        {CHAT_CATEGORIES.map((category) => (
+          <button
+            key={category.code}
+            type="button"
+            onClick={() => setActiveCategory(category.code)}
+            className={`rounded-xl px-2 py-2 text-[11px] font-semibold transition ${
+              activeCategory === category.code
+                ? "bg-[#2A9FD6] text-white shadow-sm"
+                : "text-[#6B7280] hover:bg-white"
+            }`}
+          >
+            {category.label}
+          </button>
+        ))}
+      </div>
+
+      {globalQuery.trim() ? (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-[#EFFFFD] px-3 py-2 text-xs font-semibold text-[#0F766E]">
+          <span className="min-w-0 truncate">Search: {globalQuery}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setGlobalQuery("");
+              if (typeof window !== "undefined") {
+                window.sessionStorage.removeItem("babbleGlobalSearch");
+              }
+            }}
+            className="shrink-0 rounded-full px-2 py-1 text-[#DC2626] hover:bg-white"
+          >
+            Clear
+          </button>
+        </div>
+      ) : null}
+
+      <div className="space-y-2">
       {isLoading ? (
         <p className="text-sm text-gray-500">Loading chats...</p>
       ) : null}
@@ -416,11 +709,13 @@ export default function ChatList({ activeChatId, refreshKey }: Props) {
         <p className="text-sm text-red-500">{errorMessage}</p>
       ) : null}
 
-      {!isLoading && !errorMessage && chats.length === 0 ? (
-        <p className="text-sm text-gray-500">No chats yet</p>
+      {!isLoading && !errorMessage && displayedChats.length === 0 ? (
+        <p className="rounded-2xl bg-[#F9FAFB] px-4 py-4 text-sm text-gray-500">
+          No chats in this category
+        </p>
       ) : null}
 
-      {chats.map((chat) => {
+      {displayedChats.map((chat) => {
         const isActive = activeChatId === chat.id;
         const preview = getLastMessagePreview(
           chat,
@@ -432,8 +727,8 @@ export default function ChatList({ activeChatId, refreshKey }: Props) {
             key={chat.id}
             type="button"
             onClick={() => router.push(`/chats/${chat.id}`)}
-            className={`flex w-full cursor-pointer items-center gap-4 rounded-2xl px-4 py-4 text-left transition ${
-              isActive ? "bg-blue-100" : "bg-gray-50 hover:bg-gray-100"
+            className={`flex w-full cursor-pointer items-center gap-4 rounded-2xl px-4 py-3 text-left transition ${
+              isActive ? "bg-[#EFFFFD]" : "bg-[#F9FAFB] hover:bg-[#F3F4F6]"
             }`}
           >
             <UserAvatar
@@ -487,6 +782,7 @@ export default function ChatList({ activeChatId, refreshKey }: Props) {
           </button>
         );
       })}
+      </div>
     </div>
   );
 }

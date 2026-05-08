@@ -55,4 +55,33 @@ export class MediaController {
 
     return new StreamableFile(media.stream);
   }
+
+  @UseGuards(AuthGuard('jwt'))
+  @Get('stories/:storageKey')
+  async getStoryMedia(
+    @Param('storageKey') storageKey: string,
+    @Req() req: AuthenticatedRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const media = await this.mediaStorageService.getStoryMediaForUser(
+      storageKey,
+      req.user.userId,
+    );
+
+    const safeFileName = sanitizeHeaderFileName(media.fileName);
+
+    res.setHeader('Content-Type', media.mimeType);
+    res.setHeader('Content-Length', String(media.size ?? 0));
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Accept-Ranges', 'none');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${safeFileName}"; filename*=UTF-8''${encodeURIComponent(
+        media.fileName,
+      )}`,
+    );
+
+    return new StreamableFile(media.stream);
+  }
 }

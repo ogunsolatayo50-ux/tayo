@@ -11,27 +11,30 @@ import {
 import {
   AtSign,
   Bell,
-  Bookmark,
   Camera,
   FileText,
-  ImageIcon,
   LogOut,
   Moon,
+  Paintbrush,
   Phone,
   Settings,
   ShieldCheck,
   UserRound,
-  Wallpaper,
 } from "lucide-react";
 import {
   APP_CHAT_BACKGROUND_THEMES,
   APP_FRAME_STYLES,
   APP_LANGUAGES,
+  APP_PRIVACY_OPTIONS,
   ChatBackgroundTheme,
+  PrivacyLevel,
+  UserSettings,
   useAppSettings,
 } from "@/components/settings/AppSettingsProvider";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { apiFetch } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import AIAvatarStudio from "@/components/profile/AIAvatarStudio";
 
 type MainUserProfilePanelProps = {
   className?: string;
@@ -79,9 +82,40 @@ function LargeFloatingAvatar({
   const frameClassName =
     frameStyle === "circle" ? "rounded-full" : "rounded-[34px]";
 
+  if (frameStyle === "curved-rhombus") {
+    return (
+      <div
+        className="relative flex h-[36vh] min-h-[279px] max-h-[426px] w-[36vh] min-w-[279px] max-w-[min(96%,426px)] items-center justify-center"
+        title={name}
+      >
+        <div className="relative h-[82%] w-[82%] rotate-45 overflow-hidden rounded-[24%] bg-sky-100 shadow-[0_28px_58px_rgba(15,23,42,0.18)]">
+          <div className="absolute left-1/2 top-1/2 h-[145%] w-[145%] -translate-x-1/2 -translate-y-1/2 -rotate-45">
+            {avatarUrl ? (
+              <Image
+                src={avatarUrl}
+                alt={name}
+                fill
+                sizes="426px"
+                className="object-cover object-center"
+                unoptimized
+                priority
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center">
+                <span className="text-6xl font-semibold text-sky-700">
+                  {initials}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`relative h-[44vh] min-h-[340px] max-h-[520px] w-[44vh] min-w-[340px] max-w-[min(96%,520px)] overflow-hidden bg-[#EFFFFD] shadow-[0_28px_58px_rgba(15,23,42,0.18)] ${frameClassName}`}
+      className={`relative h-[36vh] min-h-[279px] max-h-[426px] w-[36vh] min-w-[279px] max-w-[min(96%,426px)] overflow-hidden bg-sky-100 shadow-[0_28px_58px_rgba(15,23,42,0.18)] ${frameClassName}`}
       title={name}
     >
       {avatarUrl ? (
@@ -89,14 +123,14 @@ function LargeFloatingAvatar({
           src={avatarUrl}
           alt={name}
           fill
-          sizes="520px"
+          sizes="426px"
           className="object-cover"
           unoptimized
           priority
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center">
-          <span className="text-7xl font-semibold text-[#127C71]">
+          <span className="text-6xl font-semibold text-sky-700">
             {initials}
           </span>
         </div>
@@ -139,14 +173,17 @@ function ShortcutButton({
   icon,
   label,
   danger = false,
+  onClick,
 }: {
   icon: ReactNode;
   label: string;
   danger?: boolean;
+  onClick?: () => void;
 }) {
   return (
     <button
       type="button"
+      onClick={onClick}
       className={`flex min-w-0 items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left text-[13px] font-semibold shadow-sm ring-1 transition ${
         danger
           ? "bg-red-50 text-red-600 ring-red-100 hover:bg-red-100"
@@ -156,6 +193,36 @@ function ShortcutButton({
       <span className={danger ? "text-red-500" : "text-[#374151]"}>{icon}</span>
       <span className="truncate">{label}</span>
     </button>
+  );
+}
+
+function ToggleRow({
+  icon,
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  icon: ReactNode;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center justify-between rounded-2xl bg-white px-3 py-2.5 text-[13px] font-semibold text-[#374151] ring-1 ring-[#E5E7EB]">
+      <span className="flex min-w-0 items-center gap-2.5">
+        {icon}
+        <span className="truncate">{label}</span>
+      </span>
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+        className="h-4 w-4 accent-[#2A9FD6] disabled:cursor-not-allowed"
+      />
+    </label>
   );
 }
 
@@ -196,7 +263,8 @@ function SettingsSelect({
 export default function MainUserProfilePanel({
   className = "",
 }: MainUserProfilePanelProps) {
-  const { user, updateUser } = useAuth();
+  const router = useRouter();
+  const { user, updateUser, logout } = useAuth();
   const { settings, updateSettings, isLoading } = useAppSettings();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -222,9 +290,13 @@ export default function MainUserProfilePanel({
     settings.chatBackgroundTheme === "dark",
   );
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [activeSettingsPanel, setActiveSettingsPanel] = useState<
+    "general" | "notifications" | "privacy"
+  >("general");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [isArtStudioOpen, setIsArtStudioOpen] = useState(false);
   const [profileStatus, setProfileStatus] = useState("");
   const [settingsStatus, setSettingsStatus] = useState("");
 
@@ -332,25 +404,53 @@ export default function MainUserProfilePanel({
     }
   }
 
-  async function handleSaveSettings() {
+  async function saveSettingsPatch(
+    next: Partial<UserSettings>,
+    successMessage = "Settings saved.",
+  ) {
     try {
       setIsSavingSettings(true);
       setSettingsStatus("");
 
-      await updateSettings({
-        languageCode: languageDraft,
-        chatBackgroundTheme: (nightModeDraft
-          ? "dark"
-          : backgroundDraft) as ChatBackgroundTheme,
-      });
+      await updateSettings(next);
 
-      setSettingsStatus("Settings saved.");
+      setSettingsStatus(successMessage);
     } catch (error) {
       console.error(error);
       setSettingsStatus("Could not save settings.");
     } finally {
       setIsSavingSettings(false);
     }
+  }
+
+  async function handleSaveSettings() {
+    await saveSettingsPatch({
+      languageCode: languageDraft,
+      chatBackgroundTheme: (nightModeDraft
+        ? "dark"
+        : backgroundDraft) as ChatBackgroundTheme,
+    });
+  }
+
+  function handleLogout() {
+    logout();
+    router.push("/login");
+  }
+
+  function handleArtAvatarSaved(data: ProfileResponse) {
+    if (!user) return;
+
+    updateUser({
+      ...user,
+      fullName: data.fullName ?? user.fullName,
+      phoneNumber: data.phoneNumber ?? user.phoneNumber,
+      avatarUrl: data.avatarUrl ?? user.avatarUrl,
+      settings: user.settings,
+      username: data.username ?? (user as { username?: string | null }).username,
+      bio: data.bio ?? (user as { bio?: string | null }).bio,
+    } as Parameters<typeof updateUser>[0]);
+
+    setProfileStatus("AI avatar saved.");
   }
 
   return (
@@ -366,28 +466,39 @@ export default function MainUserProfilePanel({
       />
 
       <section className="relative z-10 flex shrink-0 flex-col items-center pb-3 pt-1 text-center">
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={isUploadingAvatar}
-          className="relative cursor-pointer disabled:cursor-wait disabled:opacity-80"
-          aria-label="Change avatar"
-          title="Change avatar"
-        >
+        <div className="relative">
           <LargeFloatingAvatar
             name={fullName}
             avatarUrl={avatarUrl}
             frameStyle={settings.profileFrameStyle}
           />
 
-          <span className="absolute bottom-6 right-6 flex h-12 w-12 items-center justify-center rounded-full bg-[#2A9FD6] text-white shadow-lg transition hover:bg-[#238FC1]">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isUploadingAvatar}
+            className="absolute bottom-6 left-6 flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#2A9FD6] shadow-lg ring-1 ring-[#D7EEF7] transition hover:scale-105 hover:bg-[#EFFFFD] active:scale-95 disabled:cursor-wait disabled:opacity-70"
+            aria-label="Change avatar"
+            title="Change avatar"
+          >
             <Camera size={19} />
-          </span>
-        </button>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsArtStudioOpen(true)}
+            disabled={isUploadingAvatar}
+            className="absolute bottom-6 right-6 flex h-11 w-11 items-center justify-center rounded-full bg-[linear-gradient(180deg,#38B3E6_0%,#2A9FD6_100%)] text-white shadow-[0_10px_24px_rgba(42,159,214,0.32)] transition hover:scale-105 hover:bg-[#238FC1] active:scale-95 disabled:cursor-wait disabled:opacity-70"
+            aria-label="Create AI avatar art"
+            title="Create AI avatar art"
+          >
+            <Paintbrush size={19} />
+          </button>
+        </div>
 
         <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#EFFFFD] px-3 py-1.5 text-xs font-semibold text-[#127C71] shadow-sm">
           <ShieldCheck size={14} />
-          E2ee
+          Babble profile
         </div>
       </section>
 
@@ -398,7 +509,7 @@ export default function MainUserProfilePanel({
               Frame options
             </p>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {APP_FRAME_STYLES.map((frameStyle) => {
                 const isSelected =
                   settings.profileFrameStyle === frameStyle.code;
@@ -413,18 +524,20 @@ export default function MainUserProfilePanel({
                         profileFrameStyle: frameStyle.code,
                       })
                     }
-                    className={`flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-2xl px-3 py-3 text-center text-[12px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    className={`flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl px-2 py-2 text-center text-[10px] font-semibold leading-tight transition disabled:cursor-not-allowed disabled:opacity-60 ${
                       isSelected
-                        ? "bg-[#EFFFFD] text-[#127C71]"
-                        : "bg-white text-[#374151] hover:bg-[#F8FAFC]"
+                        ? "bg-sky-100 text-sky-700 ring-1 ring-sky-300"
+                        : "bg-white text-[#374151] hover:bg-sky-50"
                     }`}
                   >
                     {frameStyle.code === "circle" ? (
-                      <span className="block h-12 w-12 rounded-full bg-gradient-to-br from-[#2A9FD6] to-[#127C71]" />
+                      <span className="block h-9 w-9 rounded-full bg-gradient-to-br from-sky-300 to-sky-500" />
+                    ) : frameStyle.code === "curved-rhombus" ? (
+                      <span className="block h-9 w-9 rotate-45 rounded-[10px] bg-gradient-to-br from-sky-300 to-sky-500" />
                     ) : (
-                      <span className="block h-12 w-12 rounded-[12px] bg-gradient-to-br from-[#2A9FD6] to-[#127C71]" />
+                      <span className="block h-9 w-9 rounded-[10px] bg-gradient-to-br from-sky-300 to-sky-500" />
                     )}
-                    <span>{frameStyle.label}</span>
+                    <span className="sr-only">{frameStyle.label}</span>
                   </button>
                 );
               })}
@@ -459,15 +572,6 @@ export default function MainUserProfilePanel({
                 aria-label="Bio"
                 className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-[#1F2937] outline-none placeholder:text-[#9CA3AF]"
               />
-
-              <button
-                type="button"
-                onClick={() => void handleSaveProfile()}
-                disabled={isSavingProfile || isUploadingAvatar}
-                className="shrink-0 rounded-xl bg-[#2A9FD6] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#238FC1] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSavingProfile ? "Saving..." : "Save"}
-              </button>
             </div>
 
             {profileStatus ? (
@@ -476,6 +580,15 @@ export default function MainUserProfilePanel({
               </p>
             ) : null}
           </section>
+
+          <button
+            type="button"
+            onClick={() => void handleSaveProfile()}
+            disabled={isSavingProfile || isUploadingAvatar}
+            className="mt-3 w-full rounded-2xl bg-[#2A9FD6] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#238FC1] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSavingProfile ? "Saving..." : "Save profile"}
+          </button>
 
           <section className="mt-4">
             <button
@@ -495,49 +608,144 @@ export default function MainUserProfilePanel({
 
             {isSettingsOpen ? (
               <div className="mt-2 grid gap-3 rounded-2xl bg-[#F9FAFB] p-3">
-                <SettingsSelect
-                  label="Language"
-                  value={languageDraft}
-                  disabled={isLoading || isSavingSettings}
-                  options={APP_LANGUAGES}
-                  onChange={setLanguageDraft}
-                />
-
-                <SettingsSelect
-                  label="Chat background theme"
-                  value={backgroundDraft}
-                  disabled={isLoading || isSavingSettings || nightModeDraft}
-                  options={APP_CHAT_BACKGROUND_THEMES}
-                  onChange={(value) =>
-                    setBackgroundDraft(value as ChatBackgroundTheme)
-                  }
-                />
-
-                <label className="flex items-center justify-between rounded-2xl bg-white px-3 py-2.5 text-[13px] font-semibold text-[#374151] ring-1 ring-[#E5E7EB]">
-                  <span className="flex items-center gap-2.5">
-                    <Moon size={17} />
-                    Night mode
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={nightModeDraft}
-                    onChange={(event) =>
-                      setNightModeDraft(event.target.checked)
-                    }
-                    className="h-4 w-4 accent-[#2A9FD6]"
-                  />
-                </label>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <ShortcutButton
-                    icon={<Bell size={17} />}
-                    label="Notifications"
-                  />
-                  <ShortcutButton
-                    icon={<ShieldCheck size={17} />}
-                    label="Privacy"
-                  />
+                <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white p-1 ring-1 ring-[#E5E7EB]">
+                  {(["general", "notifications", "privacy"] as const).map(
+                    (panel) => (
+                      <button
+                        key={panel}
+                        type="button"
+                        onClick={() => setActiveSettingsPanel(panel)}
+                        className={`rounded-xl px-2 py-2 text-[11px] font-semibold capitalize transition ${
+                          activeSettingsPanel === panel
+                            ? "bg-[#2A9FD6] text-white"
+                            : "text-[#6B7280] hover:bg-[#F3F4F6]"
+                        }`}
+                      >
+                        {panel}
+                      </button>
+                    ),
+                  )}
                 </div>
+
+                {activeSettingsPanel === "general" ? (
+                  <>
+                    <SettingsSelect
+                      label="Language"
+                      value={languageDraft}
+                      disabled={isLoading || isSavingSettings}
+                      options={APP_LANGUAGES}
+                      onChange={setLanguageDraft}
+                    />
+
+                    <SettingsSelect
+                      label="Chat background theme"
+                      value={backgroundDraft}
+                      disabled={isLoading || isSavingSettings || nightModeDraft}
+                      options={APP_CHAT_BACKGROUND_THEMES}
+                      onChange={(value) =>
+                        setBackgroundDraft(value as ChatBackgroundTheme)
+                      }
+                    />
+
+                    <ToggleRow
+                      icon={<Moon size={17} />}
+                      label="Night mode"
+                      checked={nightModeDraft}
+                      disabled={isSavingSettings}
+                      onChange={(checked) => {
+                        setNightModeDraft(checked);
+                        void saveSettingsPatch(
+                          {
+                            chatBackgroundTheme: checked
+                              ? "dark"
+                              : backgroundDraft,
+                          },
+                          checked ? "Night mode enabled." : "Night mode off.",
+                        );
+                      }}
+                    />
+                  </>
+                ) : null}
+
+                {activeSettingsPanel === "notifications" ? (
+                  <>
+                    <ToggleRow
+                      icon={<Bell size={17} />}
+                      label="Notifications"
+                      checked={settings.notificationsEnabled}
+                      disabled={isSavingSettings}
+                      onChange={(checked) =>
+                        void saveSettingsPatch({
+                          notificationsEnabled: checked,
+                        })
+                      }
+                    />
+                    <ToggleRow
+                      icon={<FileText size={17} />}
+                      label="Message previews"
+                      checked={settings.messagePreviewEnabled}
+                      disabled={
+                        isSavingSettings || !settings.notificationsEnabled
+                      }
+                      onChange={(checked) =>
+                        void saveSettingsPatch({
+                          messagePreviewEnabled: checked,
+                        })
+                      }
+                    />
+                    <ToggleRow
+                      icon={<Bell size={17} />}
+                      label="Notification sound"
+                      checked={settings.notificationSound}
+                      disabled={
+                        isSavingSettings || !settings.notificationsEnabled
+                      }
+                      onChange={(checked) =>
+                        void saveSettingsPatch({
+                          notificationSound: checked,
+                        })
+                      }
+                    />
+                  </>
+                ) : null}
+
+                {activeSettingsPanel === "privacy" ? (
+                  <>
+                    <SettingsSelect
+                      label="Last seen and online"
+                      value={settings.lastSeenPrivacy}
+                      disabled={isSavingSettings}
+                      options={APP_PRIVACY_OPTIONS}
+                      onChange={(value) =>
+                        void saveSettingsPatch({
+                          lastSeenPrivacy: value as PrivacyLevel,
+                        })
+                      }
+                    />
+                    <SettingsSelect
+                      label="Profile photo"
+                      value={settings.profilePhotoPrivacy}
+                      disabled={isSavingSettings}
+                      options={APP_PRIVACY_OPTIONS}
+                      onChange={(value) =>
+                        void saveSettingsPatch({
+                          profilePhotoPrivacy: value as PrivacyLevel,
+                        })
+                      }
+                    />
+                    <ToggleRow
+                      icon={<ShieldCheck size={17} />}
+                      label="Read receipts"
+                      checked={settings.readReceiptsEnabled}
+                      disabled={isSavingSettings}
+                      onChange={(checked) =>
+                        void saveSettingsPatch({
+                          readReceiptsEnabled: checked,
+                        })
+                      }
+                    />
+                  </>
+                ) : null}
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-[#6B7280]">
@@ -557,33 +765,25 @@ export default function MainUserProfilePanel({
           </section>
 
           <section className="mt-4">
-            <p className="mb-2 text-[13px] font-semibold text-[#374151]">
-              Profile shortcuts
-            </p>
-
-            <div className="grid grid-cols-2 gap-2">
-              <ShortcutButton icon={<ImageIcon size={17} />} label="My media" />
-              <ShortcutButton
-                icon={<FileText size={17} />}
-                label="Saved files"
-              />
-              <ShortcutButton
-                icon={<Bookmark size={17} />}
-                label="Saved messages"
-              />
-              <ShortcutButton
-                icon={<Wallpaper size={17} />}
-                label="Chat wallpaper"
-              />
+            <div className="grid gap-2">
               <ShortcutButton
                 icon={<LogOut size={17} />}
                 label="Logout"
+                onClick={handleLogout}
                 danger
               />
             </div>
           </section>
         </div>
       </section>
+
+      <AIAvatarStudio
+        isOpen={isArtStudioOpen}
+        currentAvatarUrl={avatarUrl || null}
+        userName={fullName}
+        onClose={() => setIsArtStudioOpen(false)}
+        onSaved={handleArtAvatarSaved}
+      />
     </aside>
   );
 }

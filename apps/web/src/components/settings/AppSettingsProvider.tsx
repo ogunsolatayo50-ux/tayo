@@ -22,7 +22,7 @@ export type AppTheme = {
   label: string;
 };
 
-export type ProfileFrameStyle = "circle" | "curved-square";
+export type ProfileFrameStyle = "circle" | "curved-square" | "curved-rhombus";
 
 export type ChatBackgroundTheme =
   | "default"
@@ -39,6 +39,13 @@ export type AppFrameStyle = {
 
 export type AppChatBackgroundTheme = {
   code: ChatBackgroundTheme;
+  label: string;
+};
+
+export type PrivacyLevel = "everyone" | "contacts" | "nobody";
+
+export type AppPrivacyOption = {
+  code: PrivacyLevel;
   label: string;
 };
 
@@ -83,6 +90,7 @@ export const APP_THEMES: AppTheme[] = [
 export const APP_FRAME_STYLES: AppFrameStyle[] = [
   { code: "circle", label: "Circular" },
   { code: "curved-square", label: "Curved-edge Square" },
+  { code: "curved-rhombus", label: "Curved-edge Rhombus" },
 ];
 
 export const APP_CHAT_BACKGROUND_THEMES: AppChatBackgroundTheme[] = [
@@ -94,11 +102,23 @@ export const APP_CHAT_BACKGROUND_THEMES: AppChatBackgroundTheme[] = [
   { code: "dark", label: "Dark" },
 ];
 
-type UserSettings = {
+export const APP_PRIVACY_OPTIONS: AppPrivacyOption[] = [
+  { code: "everyone", label: "Everybody" },
+  { code: "contacts", label: "My contacts" },
+  { code: "nobody", label: "Nobody" },
+];
+
+export type UserSettings = {
   languageCode: string;
   themeCode: string;
   profileFrameStyle: ProfileFrameStyle;
   chatBackgroundTheme: ChatBackgroundTheme;
+  notificationsEnabled: boolean;
+  messagePreviewEnabled: boolean;
+  notificationSound: boolean;
+  lastSeenPrivacy: PrivacyLevel;
+  profilePhotoPrivacy: PrivacyLevel;
+  readReceiptsEnabled: boolean;
 };
 
 type AppSettingsContextValue = {
@@ -112,6 +132,12 @@ const DEFAULT_SETTINGS: UserSettings = {
   themeCode: "minimalism",
   profileFrameStyle: "curved-square",
   chatBackgroundTheme: "default",
+  notificationsEnabled: true,
+  messagePreviewEnabled: true,
+  notificationSound: true,
+  lastSeenPrivacy: "contacts",
+  profilePhotoPrivacy: "everyone",
+  readReceiptsEnabled: true,
 };
 
 const AppSettingsContext = createContext<AppSettingsContextValue | undefined>(
@@ -122,8 +148,12 @@ type Props = {
   children: ReactNode;
 };
 
-function normalizeFrameStyle(value?: string | null): ProfileFrameStyle {
-  return value === "circle" ? "circle" : "curved-square";
+export function normalizeFrameStyle(value?: string | null): ProfileFrameStyle {
+  if (value === "circle" || value === "curved-rhombus") {
+    return value;
+  }
+
+  return "curved-square";
 }
 
 function normalizeChatBackgroundTheme(
@@ -140,6 +170,14 @@ function normalizeChatBackgroundTheme(
   }
 
   return "default";
+}
+
+function normalizePrivacyLevel(value?: string | null): PrivacyLevel {
+  if (value === "everyone" || value === "nobody") {
+    return value;
+  }
+
+  return "contacts";
 }
 
 export default function AppSettingsProvider({ children }: Props) {
@@ -171,6 +209,14 @@ export default function AppSettingsProvider({ children }: Props) {
             chatBackgroundTheme: normalizeChatBackgroundTheme(
               data.chatBackgroundTheme,
             ),
+            notificationsEnabled: data.notificationsEnabled ?? true,
+            messagePreviewEnabled: data.messagePreviewEnabled ?? true,
+            notificationSound: data.notificationSound ?? true,
+            lastSeenPrivacy: normalizePrivacyLevel(data.lastSeenPrivacy),
+            profilePhotoPrivacy: normalizePrivacyLevel(
+              data.profilePhotoPrivacy,
+            ),
+            readReceiptsEnabled: data.readReceiptsEnabled ?? true,
           });
         }
       } catch (error) {
@@ -214,6 +260,12 @@ export default function AppSettingsProvider({ children }: Props) {
         ),
         chatBackgroundTheme: normalizeChatBackgroundTheme(
           next.chatBackgroundTheme ?? settings.chatBackgroundTheme,
+        ),
+        lastSeenPrivacy: normalizePrivacyLevel(
+          next.lastSeenPrivacy ?? settings.lastSeenPrivacy,
+        ),
+        profilePhotoPrivacy: normalizePrivacyLevel(
+          next.profilePhotoPrivacy ?? settings.profilePhotoPrivacy,
         ),
       };
 

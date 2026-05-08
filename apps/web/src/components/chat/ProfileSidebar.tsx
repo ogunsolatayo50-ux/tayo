@@ -60,7 +60,6 @@ type ProfileSidebarProps = {
   sharedMedia?: SharedMediaItem[];
   chatMembers?: ChatMemberPreview[];
   callHistory?: CallRecord[];
-  chatKey?: string | null;
   requestedCallType?: "voice" | "video" | null;
   onRequestedCallHandled?: () => void;
   onStartCall?: (type: "voice" | "video") => void;
@@ -139,7 +138,6 @@ export default function ProfileSidebar({
   sharedMedia = EMPTY_SHARED_MEDIA,
   chatMembers = EMPTY_CHAT_MEMBERS,
   callHistory: initialCallHistory = EMPTY_CALL_HISTORY,
-  chatKey,
   requestedCallType,
   onRequestedCallHandled,
   onStartCall,
@@ -265,12 +263,9 @@ export default function ProfileSidebar({
         <div className="sticky top-0 z-20 flex items-center justify-between border-b border-[#E5E7EB] bg-white/95 px-5 py-4 backdrop-blur">
           <div className="flex items-center gap-2">
             <h2 className="text-xl font-semibold text-[#1F2937]">Profile</h2>
-            <span
-              className="inline-flex items-center gap-1 rounded-full bg-[#EFFFFD] px-2 py-1 text-xs font-semibold text-[#127C71]"
-              title="Encrypted chat"
-            >
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#EFFFFD] px-2 py-1 text-xs font-semibold text-[#127C71]">
               <ShieldCheck size={14} />
-              E2EE
+              Chat
             </span>
           </div>
 
@@ -316,7 +311,7 @@ export default function ProfileSidebar({
 
             <div className="mt-5 flex items-center gap-2 rounded-full bg-[#EFFFFD] px-3 py-1.5 text-xs font-semibold text-[#127C71]">
               <ShieldCheck size={16} />
-              <span>End-to-end encrypted chat</span>
+              <span>Babble chat</span>
             </div>
           </section>
 
@@ -559,7 +554,7 @@ export default function ProfileSidebar({
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-[#6B7280]">
               Call setup UI is ready. Connect this to your WebRTC signaling flow
-              to start real encrypted calls.
+              to start real calls.
             </p>
 
             <button
@@ -606,10 +601,9 @@ export default function ProfileSidebar({
             <button
               type="button"
               onClick={verifyAndConnect}
-              disabled={!chatKey}
               className="mt-8 w-full rounded-2xl bg-[#127C71] py-4 font-semibold text-white transition hover:bg-[#0F6B62] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {chatKey ? "Emojis Match — Continue" : "Encryption key not ready"}
+              Emojis Match — Continue
             </button>
 
             <button

@@ -1,6 +1,14 @@
 export type AuthUserSettings = {
   languageCode: string;
   themeCode: string;
+  profileFrameStyle?: string;
+  chatBackgroundTheme?: string;
+  notificationsEnabled?: boolean;
+  messagePreviewEnabled?: boolean;
+  notificationSound?: boolean;
+  lastSeenPrivacy?: string;
+  profilePhotoPrivacy?: string;
+  readReceiptsEnabled?: boolean;
 };
 
 export type AuthUser = {

@@ -11,7 +11,6 @@ type User = {
   fullName: string;
   phoneNumber: string;
   avatarUrl?: string | null;
-  publicIdentityKey?: string | null;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -94,9 +93,9 @@ export default function HomePage() {
             </h2>
 
             <p className="mt-4 text-lg text-[#6B7280]">
-              Babble is a modern chat platform with real-time messaging, media
-              sharing, and end-to-end encryption — designed to scale to millions
-              of users.
+              Babble is a modern chat platform with real-time messaging,
+              media sharing, and group conversations designed to scale to
+              millions of users.
             </p>
 
             <div className="mt-6 flex gap-4">
@@ -152,15 +151,7 @@ export default function HomePage() {
                     </p>
                   </div>
 
-                  {u.publicIdentityKey ? (
-                    <span className="text-xs text-green-600">
-                      Encryption ready
-                    </span>
-                  ) : (
-                    <span className="text-xs text-orange-500">
-                      No key
-                    </span>
-                  )}
+                  <span className="text-xs text-green-600">Available</span>
                 </div>
               ))}
             </div>

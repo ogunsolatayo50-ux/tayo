@@ -51,18 +51,19 @@ export class MessagesService {
           readAt: true,
         },
       },
+      savedBy: {
+        select: {
+          userId: true,
+          createdAt: true,
+        },
+      },
     };
   }
 
   private getLastMessageLabelForStoredFile(data: {
-    isEncryptedUpload: boolean;
     messageType: string;
     fileName: string;
   }) {
-    if (data.isEncryptedUpload) {
-      return '📎 Media';
-    }
-
     if (data.messageType === 'image') {
       return '📷 Image';
     }
@@ -171,7 +172,6 @@ export class MessagesService {
     sender: string;
     senderId: string;
     file: UploadedMediaFile;
-    encryptedMetadata?: string;
   }) {
     if (!data.chatId) {
       throw new BadRequestException('Chat ID is required.');
@@ -195,18 +195,14 @@ export class MessagesService {
       data.file,
     );
 
-    const isEncryptedUpload = Boolean(data.encryptedMetadata?.trim());
-
     const createdMessage = await this.prisma.message.create({
       data: {
         chatId: data.chatId,
         senderId: data.senderId,
         sender: data.sender,
         content: storedFile.url,
-        fileName: isEncryptedUpload
-          ? data.encryptedMetadata
-          : storedFile.fileName,
-        type: isEncryptedUpload ? 'file' : storedFile.messageType,
+        fileName: storedFile.fileName,
+        type: storedFile.messageType,
         mediaStorageKey: storedFile.storageKey,
         mediaMimeType: storedFile.mimeType,
         mediaSize: storedFile.size,
@@ -224,7 +220,6 @@ export class MessagesService {
     await this.chatsService.updateLastMessage(
       data.chatId,
       this.getLastMessageLabelForStoredFile({
-        isEncryptedUpload,
         messageType: storedFile.messageType,
         fileName: storedFile.fileName,
       }),
@@ -348,6 +343,122 @@ export class MessagesService {
     this.messagesGateway.emitMessageReceiptsUpdated(chatId, receipts);
 
     return updatedMessages;
+  }
+
+  async findSavedMessages(currentUserId: string) {
+    const savedMessages = await this.prisma.savedMessage.findMany({
+      where: {
+        userId: currentUserId,
+        message: {
+          isDeleted: false,
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      take: 200,
+      include: {
+        message: {
+          include: {
+            chat: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            ...this.messageInclude(),
+          },
+        },
+      },
+    });
+
+    return {
+      messages: savedMessages.map((savedMessage) => ({
+        ...savedMessage.message,
+        chatName: savedMessage.message.chat.name,
+        savedAt: savedMessage.createdAt,
+      })),
+    };
+  }
+
+  async saveMessage(data: { messageId: string; currentUserId: string }) {
+    if (!data.messageId?.trim()) {
+      throw new BadRequestException('Message ID is required.');
+    }
+
+    const message = await this.prisma.message.findUnique({
+      where: {
+        id: data.messageId,
+      },
+      select: {
+        id: true,
+        chatId: true,
+        isDeleted: true,
+      },
+    });
+
+    if (!message) {
+      throw new NotFoundException('Message not found.');
+    }
+
+    if (message.isDeleted) {
+      throw new BadRequestException('Deleted messages cannot be saved.');
+    }
+
+    await this.chatsService.assertUserIsChatMember(
+      message.chatId,
+      data.currentUserId,
+    );
+
+    await this.prisma.savedMessage.upsert({
+      where: {
+        messageId_userId: {
+          messageId: data.messageId,
+          userId: data.currentUserId,
+        },
+      },
+      update: {},
+      create: {
+        messageId: data.messageId,
+        userId: data.currentUserId,
+      },
+    });
+
+    return this.getMessageWithRelations(data.messageId);
+  }
+
+  async unsaveMessage(data: { messageId: string; currentUserId: string }) {
+    if (!data.messageId?.trim()) {
+      throw new BadRequestException('Message ID is required.');
+    }
+
+    const message = await this.prisma.message.findUnique({
+      where: {
+        id: data.messageId,
+      },
+      select: {
+        id: true,
+        chatId: true,
+      },
+    });
+
+    if (!message) {
+      throw new NotFoundException('Message not found.');
+    }
+
+    await this.chatsService.assertUserIsChatMember(
+      message.chatId,
+      data.currentUserId,
+    );
+
+    await this.prisma.savedMessage.deleteMany({
+      where: {
+        messageId: data.messageId,
+        userId: data.currentUserId,
+      },
+    });
+
+    return this.getMessageWithRelations(data.messageId);
   }
 
   async editMessage(data: {

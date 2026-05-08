@@ -24,8 +24,8 @@ function getInitials(name: string) {
 
 function getFrameClasses(style: ProfileFrameStyle) {
   return style === "circle"
-    ? "overflow-hidden rounded-full border border-[#D1D5DB]"
-    : "overflow-hidden rounded-[18px] border border-[#D1D5DB]";
+    ? "overflow-hidden rounded-full"
+    : "overflow-hidden rounded-[18px]";
 }
 
 export default function UserAvatar({
@@ -61,10 +61,40 @@ export default function UserAvatar({
             ? "text-4xl"
             : "text-base";
 
+  if (resolvedFrameStyle === "curved-rhombus") {
+    return (
+      <div
+        className={`relative flex items-center justify-center ${sizeClasses} ${className}`}
+        title={name}
+      >
+        <div className="relative h-[79%] w-[79%] rotate-45 overflow-hidden rounded-[22%] bg-sky-100">
+          <div className="absolute inset-[-21%] -rotate-45">
+            {avatarUrl ? (
+              <Image
+                src={avatarUrl}
+                alt={name}
+                fill
+                sizes="128px"
+                className="object-cover"
+                unoptimized
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center">
+                <span className={`font-semibold text-sky-700 ${textSize}`}>
+                  {initials}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`relative ${sizeClasses} ${className}`} title={name}>
       <div
-        className={`relative h-full w-full bg-[#EFFFFD] ${getFrameClasses(
+        className={`relative h-full w-full bg-sky-100 ${getFrameClasses(
           resolvedFrameStyle,
         )}`}
       >
@@ -79,7 +109,7 @@ export default function UserAvatar({
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <span className={`font-semibold text-[#127C71] ${textSize}`}>
+            <span className={`font-semibold text-sky-700 ${textSize}`}>
               {initials}
             </span>
           </div>

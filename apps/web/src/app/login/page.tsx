@@ -13,7 +13,6 @@ type LoginResponse = {
     fullName: string;
     phoneNumber: string;
     avatarUrl?: string | null;
-    publicIdentityKey?: string | null;
     createdAt: string;
     updatedAt?: string;
     settings?: {
@@ -98,8 +97,8 @@ function LoginPageContent() {
             <div>
               <h1 className="text-4xl font-black tracking-tight">Babble</h1>
               <p className="mt-4 max-w-sm text-lg font-medium text-white/90">
-                Secure, expressive messaging with encrypted chats, media, and
-                real-time conversations.
+                Secure, expressive messaging with chats, media, and real-time
+                conversations.
               </p>
             </div>
 
@@ -108,8 +107,8 @@ function LoginPageContent() {
                 Private by design
               </p>
               <p className="mt-2 text-sm text-white/90">
-                Your messages are prepared for end-to-end encryption and routed
-                through a scalable real-time foundation.
+                Your messages are routed through a scalable real-time
+                foundation.
               </p>
             </div>
           </section>

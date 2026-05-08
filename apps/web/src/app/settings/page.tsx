@@ -76,7 +76,7 @@ function SettingsPageContent() {
               frames.
             </p>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-3 gap-2">
               {APP_FRAME_STYLES.map((frameStyle) => {
                 const isSelected =
                   settings.profileFrameStyle === frameStyle.code;
@@ -91,21 +91,23 @@ function SettingsPageContent() {
                         profileFrameStyle: frameStyle.code as ProfileFrameStyle,
                       })
                     }
-                    className={`rounded-2xl border px-4 py-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    className={`rounded-2xl border px-2 py-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-60 ${
                       isSelected
-                        ? "border-[#2A9FD6] bg-[#EFFFFD] shadow-sm"
-                        : "border-[#D1D5DB] bg-white hover:bg-[#F9FAFB]"
+                        ? "border-sky-400 bg-sky-50 shadow-sm"
+                        : "border-sky-200 bg-white hover:bg-sky-50"
                     }`}
                   >
-                    <div className="mb-3 flex h-20 items-center justify-center">
+                    <div className="mb-2 flex h-12 items-center justify-center">
                       {frameStyle.code === "circle" ? (
-                        <span className="block h-14 w-14 rounded-full bg-[#2A9FD6]" />
+                        <span className="block h-9 w-9 rounded-full bg-sky-400" />
+                      ) : frameStyle.code === "curved-rhombus" ? (
+                        <span className="block h-9 w-9 rotate-45 rounded-[10px] bg-sky-400" />
                       ) : (
-                        <span className="block h-14 w-14 rounded-[18px] bg-[#2A9FD6]" />
+                        <span className="block h-9 w-9 rounded-[12px] bg-sky-400" />
                       )}
                     </div>
 
-                    <p className="text-sm font-semibold text-[#1F2937]">
+                    <p className="sr-only">
                       {frameStyle.label}
                     </p>
                   </button>

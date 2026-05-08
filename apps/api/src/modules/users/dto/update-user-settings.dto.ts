@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 
 export const SUPPORTED_LANGUAGE_CODES = [
   'en',
@@ -41,6 +41,7 @@ export const SUPPORTED_THEME_CODES = [
 export const SUPPORTED_PROFILE_FRAME_STYLES = [
   'circle',
   'curved-square',
+  'curved-rhombus',
 ] as const;
 
 export const SUPPORTED_CHAT_BACKGROUND_THEMES = [
@@ -52,11 +53,19 @@ export const SUPPORTED_CHAT_BACKGROUND_THEMES = [
   'dark',
 ] as const;
 
+export const SUPPORTED_PRIVACY_LEVELS = [
+  'everyone',
+  'contacts',
+  'nobody',
+] as const;
+
 export type SupportedProfileFrameStyle =
   (typeof SUPPORTED_PROFILE_FRAME_STYLES)[number];
 
 export type SupportedChatBackgroundTheme =
   (typeof SUPPORTED_CHAT_BACKGROUND_THEMES)[number];
+
+export type SupportedPrivacyLevel = (typeof SUPPORTED_PRIVACY_LEVELS)[number];
 
 export class UpdateUserSettingsDto {
   @IsOptional()
@@ -78,4 +87,30 @@ export class UpdateUserSettingsDto {
   @IsString()
   @IsIn(SUPPORTED_CHAT_BACKGROUND_THEMES)
   chatBackgroundTheme?: SupportedChatBackgroundTheme;
+
+  @IsOptional()
+  @IsBoolean()
+  notificationsEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  messagePreviewEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  notificationSound?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(SUPPORTED_PRIVACY_LEVELS)
+  lastSeenPrivacy?: SupportedPrivacyLevel;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(SUPPORTED_PRIVACY_LEVELS)
+  profilePhotoPrivacy?: SupportedPrivacyLevel;
+
+  @IsOptional()
+  @IsBoolean()
+  readReceiptsEnabled?: boolean;
 }

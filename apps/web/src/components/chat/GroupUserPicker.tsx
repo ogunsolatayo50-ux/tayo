@@ -10,7 +10,6 @@ type User = {
   fullName: string;
   phoneNumber: string;
   avatarUrl?: string | null;
-  publicIdentityKey?: string | null;
   createdAt?: string;
 };
 
@@ -20,7 +19,6 @@ type GroupUserPickerProps = {
   excludeUserIds?: string[];
   maxUsers?: number;
   disabled?: boolean;
-  requireEncryptionKey?: boolean;
   onToggleUser?: (userId: string) => void;
   onChange?: (users: User[]) => void;
 };
@@ -31,7 +29,6 @@ export default function GroupUserPicker({
   excludeUserIds = [],
   maxUsers,
   disabled = false,
-  requireEncryptionKey = true,
   onToggleUser,
   onChange,
 }: GroupUserPickerProps) {
@@ -85,13 +82,6 @@ export default function GroupUserPicker({
         return;
       }
 
-      if (requireEncryptionKey && !user.publicIdentityKey) {
-        setWarningMessage(
-          `${user.fullName} is missing an encryption key. Ask them to log in again.`,
-        );
-        return;
-      }
-
       const updatedUsers = [...localSelectedUsers, user];
 
       setLocalSelectedUsers(updatedUsers);
@@ -104,7 +94,6 @@ export default function GroupUserPicker({
       maxUsers,
       onChange,
       onToggleUser,
-      requireEncryptionKey,
       selectedIds,
     ],
   );
@@ -131,7 +120,6 @@ export default function GroupUserPicker({
       <UserSearchList
         selectedUserIds={selectedIds}
         excludeUserIds={excludeUserIds}
-        requireEncryptionKey={requireEncryptionKey}
         disabled={disabled}
         onSelectUser={handleSelectUser}
       />

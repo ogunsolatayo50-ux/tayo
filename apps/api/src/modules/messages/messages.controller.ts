@@ -23,7 +23,7 @@ import { MessagesService } from './messages.service';
 
 const DEFAULT_MAX_MESSAGE_FILE_SIZE_MB = 100;
 
-const MAX_ENCRYPTED_MESSAGE_FILE_SIZE_BYTES =
+const MAX_MESSAGE_FILE_SIZE_BYTES =
   Number(
     process.env.MAX_MESSAGE_FILE_SIZE_MB ?? DEFAULT_MAX_MESSAGE_FILE_SIZE_MB,
   ) *
@@ -53,6 +53,12 @@ export class MessagesController {
       sender: req.user.fullName,
       senderId: req.user.userId,
     });
+  }
+
+  @UseGuards(AuthGuard('jwt'))
+  @Get('saved')
+  async findSavedMessages(@Req() req: AuthenticatedRequest) {
+    return this.messagesService.findSavedMessages(req.user.userId);
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -90,14 +96,13 @@ export class MessagesController {
     FileInterceptor('file', {
       storage: memoryStorage(),
       limits: {
-        fileSize: MAX_ENCRYPTED_MESSAGE_FILE_SIZE_BYTES,
+        fileSize: MAX_MESSAGE_FILE_SIZE_BYTES,
       },
     }),
   )
   async uploadFile(
     @UploadedFile() file: UploadedMediaFile | undefined,
     @Body('chatId') chatId: string | undefined,
-    @Body('encryptedMetadata') encryptedMetadata: string | undefined,
     @Req() req: AuthenticatedRequest,
   ) {
     if (!file) {
@@ -108,16 +113,11 @@ export class MessagesController {
       throw new BadRequestException('Chat ID is required.');
     }
 
-    if (!encryptedMetadata) {
-      throw new BadRequestException('Encrypted file metadata is required.');
-    }
-
     return this.messagesService.createFileMessage({
       chatId,
       sender: req.user.fullName,
       senderId: req.user.userId,
       file,
-      encryptedMetadata,
     });
   }
 
@@ -148,6 +148,30 @@ export class MessagesController {
   }
 
   @UseGuards(AuthGuard('jwt'))
+  @Post(':messageId/saved')
+  async saveMessage(
+    @Param('messageId') messageId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.messagesService.saveMessage({
+      messageId,
+      currentUserId: req.user.userId,
+    });
+  }
+
+  @UseGuards(AuthGuard('jwt'))
+  @Delete(':messageId/saved')
+  async unsaveMessage(
+    @Param('messageId') messageId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.messagesService.unsaveMessage({
+      messageId,
+      currentUserId: req.user.userId,
+    });
+  }
+
+  @UseGuards(AuthGuard('jwt'))
   @Post(':messageId/reactions')
   async addReaction(
     @Param('messageId') messageId: string,
@@ -165,12 +189,13 @@ export class MessagesController {
   @Delete(':messageId/reactions')
   async removeReaction(
     @Param('messageId') messageId: string,
-    @Body('emoji') emoji: string,
+    @Body('emoji') bodyEmoji: string | undefined,
+    @Query('emoji') queryEmoji: string | undefined,
     @Req() req: AuthenticatedRequest,
   ) {
     return this.messagesService.removeReaction({
       messageId,
-      emoji,
+      emoji: bodyEmoji ?? queryEmoji ?? '',
       currentUserId: req.user.userId,
     });
   }

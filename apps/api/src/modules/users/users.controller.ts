@@ -13,10 +13,11 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
+import { diskStorage, memoryStorage } from 'multer';
 import { extname } from 'path';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AiAvatarService } from './ai-avatar.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 import { UpdateUserSettingsDto } from './dto/update-user-settings.dto';
@@ -33,6 +34,9 @@ type AuthenticatedRequest = Request & {
 type UploadedAvatarFile = {
   originalname: string;
   filename: string;
+  mimetype?: string;
+  size?: number;
+  buffer?: Buffer;
 };
 
 function editFileName(
@@ -48,6 +52,7 @@ function editFileName(
 export class UsersController {
   constructor(
     private readonly usersService: UsersService,
+    private readonly aiAvatarService: AiAvatarService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -79,18 +84,6 @@ export class UsersController {
     @Body() dto: UpdateUserProfileDto,
   ) {
     return this.usersService.updateMyProfile(req.user.userId, dto);
-  }
-
-  @UseGuards(AuthGuard('jwt'))
-  @Patch('me/identity-key')
-  async updateIdentityKey(
-    @Req() req: AuthenticatedRequest,
-    @Body('publicIdentityKey') publicIdentityKey: string,
-  ) {
-    return this.usersService.updateIdentityKey(
-      req.user.userId,
-      publicIdentityKey,
-    );
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -157,5 +150,63 @@ export class UsersController {
     });
 
     return user;
+  }
+
+  @UseGuards(AuthGuard('jwt'))
+  @Post('avatar/artify')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: {
+        fileSize:
+          Number(process.env.MAX_AI_AVATAR_UPLOAD_MB ?? 10) * 1024 * 1024,
+      },
+    }),
+  )
+  async generateAvatarArt(
+    @UploadedFile() file: UploadedAvatarFile | undefined,
+    @Req() req: AuthenticatedRequest,
+    @Body()
+    body: {
+      sourceMode?: string;
+      styleId?: string;
+      mood?: string;
+      background?: string;
+      strength?: string;
+      advancedInstruction?: string;
+    },
+  ) {
+    const user = await this.usersService.findById(req.user.userId);
+
+    return this.aiAvatarService.generateAvatar({
+      userId: req.user.userId,
+      currentAvatarUrl: body.sourceMode === 'current' ? user.avatarUrl : null,
+      file:
+        file?.buffer && file.mimetype && file.size !== undefined
+          ? {
+              originalname: file.originalname,
+              mimetype: file.mimetype,
+              size: file.size,
+              buffer: file.buffer,
+            }
+          : undefined,
+      styleId: body.styleId,
+      mood: body.mood,
+      background: body.background,
+      strength: body.strength,
+      advancedInstruction: body.advancedInstruction,
+    });
+  }
+
+  @UseGuards(AuthGuard('jwt'))
+  @Post('avatar/artify/save')
+  async saveGeneratedAvatar(
+    @Req() req: AuthenticatedRequest,
+    @Body('avatarUrl') avatarUrl?: string,
+  ) {
+    const safeAvatarUrl =
+      this.aiAvatarService.assertGeneratedAvatarUrl(avatarUrl);
+
+    return this.usersService.updateAvatarUrl(req.user.userId, safeAvatarUrl);
   }
 }

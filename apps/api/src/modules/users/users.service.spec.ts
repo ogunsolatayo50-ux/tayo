@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ProfilePhotoPrivacyService } from './profile-photo-privacy.service';
 import { UsersService } from './users.service';
@@ -6,6 +6,8 @@ import { UsersService } from './users.service';
 function createService() {
   const findMany = jest.fn();
   const findUnique = jest.fn();
+  const findFirst = jest.fn();
+  const update = jest.fn();
   const chatMemberFindMany = jest.fn().mockResolvedValue([]);
 
   const prisma = {
@@ -13,8 +15,10 @@ function createService() {
       findMany: chatMemberFindMany,
     },
     user: {
+      findFirst,
       findMany,
       findUnique,
+      update,
     },
   } as unknown as PrismaService;
 
@@ -25,9 +29,11 @@ function createService() {
 
   return {
     chatMemberFindMany,
+    findFirst,
     findMany,
     findUnique,
     service,
+    update,
   };
 }
 
@@ -272,5 +278,18 @@ describe('UsersService discovery', () => {
     await expect(
       service.findByPhone('+15550000001', 'viewer-1'),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('rejects phone number changes until verification exists', async () => {
+    const { findFirst, service, update } = createService();
+
+    await expect(
+      service.updateMyProfile('user-1', {
+        phoneNumber: '+15550000002',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 });

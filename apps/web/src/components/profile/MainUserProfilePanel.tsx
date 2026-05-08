@@ -143,12 +143,14 @@ function EditableField({
   icon,
   label,
   value,
+  disabled = false,
   onChange,
   placeholder,
 }: {
   icon: ReactNode;
   label: string;
   value: string;
+  disabled?: boolean;
   onChange: (value: string) => void;
   placeholder?: string;
 }) {
@@ -160,10 +162,11 @@ function EditableField({
       <span className="sr-only">{label}</span>
       <input
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={label}
-        className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-[#1F2937] outline-none placeholder:text-[#9CA3AF]"
+        className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-[#1F2937] outline-none placeholder:text-[#9CA3AF] disabled:cursor-not-allowed disabled:text-[#9CA3AF]"
       />
     </label>
   );
@@ -363,7 +366,6 @@ export default function MainUserProfilePanel({
 
       const cleanUsername = usernameDraft.trim().replace(/^@+/, "");
       const cleanBio = bioDraft.trim();
-      const cleanPhone = phoneDraft.trim();
 
       const response = await apiFetch("/users/me", {
         method: "PATCH",
@@ -371,7 +373,6 @@ export default function MainUserProfilePanel({
         body: JSON.stringify({
           username: cleanUsername,
           bio: cleanBio,
-          phoneNumber: cleanPhone,
         }),
       });
 
@@ -384,16 +385,17 @@ export default function MainUserProfilePanel({
       updateUser({
         ...user,
         fullName: data.fullName ?? user.fullName,
-        phoneNumber: data.phoneNumber ?? cleanPhone ?? user.phoneNumber,
-        avatarUrl: data.avatarUrl ?? user.avatarUrl,
+        phoneNumber: data.phoneNumber ?? user.phoneNumber,
+        avatarUrl:
+          "avatarUrl" in data ? (data.avatarUrl ?? null) : user.avatarUrl,
         settings: user.settings,
-        username: data.username ?? cleanUsername,
-        bio: data.bio ?? cleanBio,
+        username: "username" in data ? (data.username ?? null) : cleanUsername,
+        bio: "bio" in data ? (data.bio ?? null) : cleanBio,
       } as Parameters<typeof updateUser>[0]);
 
-      setUsernameDraft(data.username ?? cleanUsername);
-      setBioDraft(data.bio ?? cleanBio);
-      setPhoneDraft(data.phoneNumber ?? cleanPhone);
+      setUsernameDraft(data.username ?? "");
+      setBioDraft(data.bio ?? "");
+      setPhoneDraft(data.phoneNumber ?? user.phoneNumber);
 
       setProfileStatus("Profile changes saved.");
     } catch (error) {
@@ -549,8 +551,9 @@ export default function MainUserProfilePanel({
               icon={<Phone size={15} />}
               label="Phone"
               value={phoneDraft}
+              disabled
               onChange={setPhoneDraft}
-              placeholder="+123456789"
+              placeholder="Phone changes require verification"
             />
             <EditableField
               icon={<AtSign size={15} />}

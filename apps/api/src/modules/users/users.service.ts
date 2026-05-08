@@ -142,22 +142,9 @@ export class UsersService {
     }
 
     if (dto.phoneNumber !== undefined) {
-      const phoneNumber = dto.phoneNumber.trim();
-
-      if (!phoneNumber) {
-        throw new BadRequestException('Phone number cannot be empty.');
-      }
-
-      const existingUser = await this.prisma.user.findFirst({
-        where: { phoneNumber, NOT: { id: userId } },
-        select: { id: true },
-      });
-
-      if (existingUser) {
-        throw new BadRequestException('Phone number is already in use.');
-      }
-
-      updateData.phoneNumber = phoneNumber;
+      throw new BadRequestException(
+        'Phone number changes require verification.',
+      );
     }
 
     if (dto.username !== undefined) {

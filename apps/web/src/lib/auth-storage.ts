@@ -17,6 +17,8 @@ export type AuthUser = {
   id: string;
   fullName: string;
   phoneNumber: string;
+  username?: string | null;
+  bio?: string | null;
   avatarUrl?: string | null;
   createdAt: string;
   settings?: AuthUserSettings | null;

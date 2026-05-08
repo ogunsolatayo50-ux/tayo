@@ -269,16 +269,22 @@ export default function AppSettingsProvider({ children }: Props) {
         ),
       };
 
+      const previousSettings = settings;
       setSettings(updated);
 
-      const response = await apiFetch("/users/me/settings", {
-        method: "PATCH",
-        auth: true,
-        body: JSON.stringify(next),
-      });
+      try {
+        const response = await apiFetch("/users/me/settings", {
+          method: "PATCH",
+          auth: true,
+          body: JSON.stringify(next),
+        });
 
-      if (!response.ok) {
-        throw new Error("Could not update settings.");
+        if (!response.ok) {
+          throw new Error("Could not update settings.");
+        }
+      } catch (error) {
+        setSettings(previousSettings);
+        throw error;
       }
 
       updateUser({

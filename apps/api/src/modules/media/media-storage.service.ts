@@ -403,7 +403,9 @@ export class MediaStorageService {
       throw new BadRequestException('Image name is required.');
     }
 
-    if (!file.mimetype) {
+    const normalizedMimeType = this.normalizeMimeType(file.mimetype);
+
+    if (!normalizedMimeType) {
       throw new BadRequestException('Image type is required.');
     }
 
@@ -423,7 +425,7 @@ export class MediaStorageService {
     ]);
     const allowedStoryExtensions = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 
-    if (!allowedStoryMimeTypes.has(file.mimetype)) {
+    if (!allowedStoryMimeTypes.has(normalizedMimeType)) {
       throw new BadRequestException(
         'Only jpg, png, and webp stories are supported.',
       );
@@ -432,6 +434,14 @@ export class MediaStorageService {
     if (!allowedStoryExtensions.has(extension)) {
       throw new BadRequestException(
         'Only jpg, png, and webp stories are supported.',
+      );
+    }
+
+    if (
+      !this.isMimeTypeCompatibleWithExtension(normalizedMimeType, extension)
+    ) {
+      throw new BadRequestException(
+        'Image type does not match the file extension.',
       );
     }
   }

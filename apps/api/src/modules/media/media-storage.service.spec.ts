@@ -37,6 +37,22 @@ function createService() {
   };
 }
 
+function validateStoryImage(
+  service: MediaStorageService,
+  file: {
+    originalname: string;
+    mimetype: string;
+    size: number;
+    buffer: Buffer;
+  },
+) {
+  const validate = Reflect.get(service, 'validateStoryImage') as (
+    input: typeof file,
+  ) => void;
+
+  validate.call(service, file);
+}
+
 describe('MediaStorageService', () => {
   const unlinkMock = jest.mocked(unlink);
 
@@ -181,4 +197,43 @@ describe('MediaStorageService', () => {
       }),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it.each([
+    ['photo.jpg', 'image/jpeg'],
+    ['photo.jpeg', 'image/jpeg'],
+    ['photo.png', 'image/png'],
+    ['photo.webp', 'image/webp'],
+  ])('accepts valid story upload type %s as %s', (originalname, mimetype) => {
+    const { service } = createService();
+
+    expect(() =>
+      validateStoryImage(service, {
+        originalname,
+        mimetype,
+        size: 10,
+        buffer: Buffer.from('image'),
+      }),
+    ).not.toThrow();
+  });
+
+  it.each([
+    ['photo.jpg', 'image/png'],
+    ['photo.jpeg', 'image/webp'],
+    ['photo.png', 'image/jpeg'],
+    ['photo.webp', 'image/png'],
+  ])(
+    'rejects mismatched story upload type %s as %s',
+    (originalname, mimetype) => {
+      const { service } = createService();
+
+      expect(() =>
+        validateStoryImage(service, {
+          originalname,
+          mimetype,
+          size: 10,
+          buffer: Buffer.from('image'),
+        }),
+      ).toThrow(BadRequestException);
+    },
+  );
 });

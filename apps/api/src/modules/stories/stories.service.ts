@@ -14,6 +14,7 @@ import { ProfilePhotoPrivacyService } from '../users/profile-photo-privacy.servi
 const STORY_EXPIRY_HOURS = 24;
 const MAX_CAPTION_LENGTH = 280;
 const DEFAULT_FRAME_STYLE = 'curved-square';
+const DEFAULT_EXPIRED_STORY_CLEANUP_LIMIT = 100;
 
 @Injectable()
 export class StoriesService {
@@ -251,6 +252,79 @@ export class StoriesService {
     }
 
     return deletedStory;
+  }
+
+  async cleanupExpiredStories(limit = DEFAULT_EXPIRED_STORY_CLEANUP_LIMIT) {
+    const now = new Date();
+    const take =
+      Number.isFinite(limit) && limit > 0
+        ? Math.min(Math.floor(limit), DEFAULT_EXPIRED_STORY_CLEANUP_LIMIT)
+        : DEFAULT_EXPIRED_STORY_CLEANUP_LIMIT;
+
+    const expiredStories = await this.prisma.story.findMany({
+      where: {
+        deletedAt: null,
+        expiresAt: {
+          lte: now,
+        },
+        mediaStorageKey: {
+          not: null,
+        },
+      },
+      select: {
+        id: true,
+        mediaStorageKey: true,
+      },
+      orderBy: {
+        expiresAt: 'asc',
+      },
+      take,
+    });
+
+    if (expiredStories.length === 0) {
+      return {
+        markedDeleted: 0,
+        deletedMediaFiles: 0,
+        failedMediaDeletes: 0,
+      };
+    }
+
+    const updated = await this.prisma.story.updateMany({
+      where: {
+        id: {
+          in: expiredStories.map((story) => story.id),
+        },
+        deletedAt: null,
+      },
+      data: {
+        deletedAt: now,
+      },
+    });
+
+    let deletedMediaFiles = 0;
+    let failedMediaDeletes = 0;
+
+    for (const story of expiredStories) {
+      if (!story.mediaStorageKey) {
+        continue;
+      }
+
+      try {
+        await this.mediaStorageService.deleteStoryFileBestEffort(
+          story.mediaStorageKey,
+        );
+        deletedMediaFiles += 1;
+      } catch (cleanupError) {
+        failedMediaDeletes += 1;
+        console.error('Could not clean up expired story media:', cleanupError);
+      }
+    }
+
+    return {
+      markedDeleted: updated.count,
+      deletedMediaFiles,
+      failedMediaDeletes,
+    };
   }
 
   private createEmptyGroup(data: {

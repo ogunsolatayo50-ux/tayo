@@ -149,8 +149,10 @@ Private message/story media:
 - Message upload MIME types must match their extensions. GIF messages remain supported, but uploaded GIF bytes must start with a `GIF87a` or `GIF89a` header.
 - Deleted messages must not stream media, even if a stale row still has `mediaStorageKey` set.
 - Story images are stored under `private-uploads/stories` and streamed through authenticated `GET /media/stories/:storageKey`.
+- Story uploads accept JPG/JPEG, PNG, and WEBP only; MIME type and extension must match before the image is converted to WebP.
 - If a message/story private file is written but the DB row create fails, delete the new file best-effort and preserve the original DB error.
 - Deleting media messages and stories must make the DB row inaccessible first, then delete the private file best-effort; cleanup failures are logged and must not fail the user-facing delete operation.
+- Expired stories are hidden by query/media access filters. `StoriesService.cleanupExpiredStories()` is an explicit cleanup path that marks expired non-deleted stories inaccessible first, then deletes physical story media best-effort. There is no scheduler/cron wired for this yet.
 - Private media reads/deletes and public avatar read/write paths use root containment checks before touching the filesystem.
 - Images are optimized to WebP with Sharp, bounded by `IMAGE_MAX_WIDTH`, `IMAGE_MAX_HEIGHT`, and `IMAGE_QUALITY`.
 - Media access is membership-gated. Do not replace secured media endpoints with public static links.

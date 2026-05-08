@@ -12,6 +12,38 @@ type StoryUpdateArg = {
   };
 };
 
+type StoryUpdateManyArg = {
+  where: {
+    id: {
+      in: string[];
+    };
+    deletedAt: null;
+  };
+  data: {
+    deletedAt: Date;
+  };
+};
+
+type StoryFindManyExpiredArg = {
+  where: {
+    deletedAt: null;
+    expiresAt: {
+      lte: Date;
+    };
+    mediaStorageKey: {
+      not: null;
+    };
+  };
+  select: {
+    id: true;
+    mediaStorageKey: true;
+  };
+  orderBy: {
+    expiresAt: 'asc';
+  };
+  take: number;
+};
+
 function createService() {
   const dbError = new Error('story create failed');
   const deleteStoryFileBestEffort = jest.fn().mockResolvedValue(undefined);
@@ -92,6 +124,57 @@ function createDeleteService(options?: { cleanupFails?: boolean }) {
     deleteStoryFileBestEffort,
     service,
     storyUpdate,
+  };
+}
+
+function createCleanupService(options?: {
+  cleanupFails?: boolean;
+  expiredStories?: Array<{ id: string; mediaStorageKey: string | null }>;
+}) {
+  const deleteStoryFileBestEffort = jest.fn<Promise<void>, [string]>();
+  const expiredStories = options?.expiredStories ?? [
+    {
+      id: 'story-expired-1',
+      mediaStorageKey: 'story-1.webp',
+    },
+  ];
+
+  deleteStoryFileBestEffort.mockImplementation(() => {
+    if (options?.cleanupFails) {
+      return Promise.reject(new Error('cleanup failed'));
+    }
+
+    return Promise.resolve(undefined);
+  });
+
+  const storyFindMany = jest
+    .fn<Promise<typeof expiredStories>, [StoryFindManyExpiredArg]>()
+    .mockResolvedValue(expiredStories);
+  const storyUpdateMany = jest
+    .fn<Promise<{ count: number }>, [StoryUpdateManyArg]>()
+    .mockResolvedValue({ count: expiredStories.length });
+  const prisma = {
+    story: {
+      findMany: storyFindMany,
+      updateMany: storyUpdateMany,
+    },
+  } as unknown as PrismaService;
+
+  const mediaStorageService = {
+    deleteStoryFileBestEffort,
+  } as unknown as MediaStorageService;
+
+  const service = new StoriesService(
+    prisma,
+    mediaStorageService,
+    new ProfilePhotoPrivacyService(prisma),
+  );
+
+  return {
+    deleteStoryFileBestEffort,
+    service,
+    storyFindMany,
+    storyUpdateMany,
   };
 }
 
@@ -181,6 +264,109 @@ describe('StoriesService', () => {
       expect.any(Error),
     );
     consoleError.mockRestore();
+  });
+
+  it('marks expired stories inaccessible before deleting media files', async () => {
+    const {
+      deleteStoryFileBestEffort,
+      service,
+      storyFindMany,
+      storyUpdateMany,
+    } = createCleanupService();
+
+    await expect(service.cleanupExpiredStories()).resolves.toEqual({
+      markedDeleted: 1,
+      deletedMediaFiles: 1,
+      failedMediaDeletes: 0,
+    });
+
+    const findManyArg = storyFindMany.mock.calls[0][0];
+
+    expect(findManyArg.where.expiresAt.lte).toBeInstanceOf(Date);
+    expect(findManyArg).toEqual({
+      where: {
+        deletedAt: null,
+        expiresAt: {
+          lte: findManyArg.where.expiresAt.lte,
+        },
+        mediaStorageKey: {
+          not: null,
+        },
+      },
+      select: {
+        id: true,
+        mediaStorageKey: true,
+      },
+      orderBy: {
+        expiresAt: 'asc',
+      },
+      take: 100,
+    });
+
+    const updateManyArg = storyUpdateMany.mock.calls[0][0];
+
+    expect(updateManyArg.data.deletedAt).toBeInstanceOf(Date);
+    expect(storyUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: {
+          in: ['story-expired-1'],
+        },
+        deletedAt: null,
+      },
+      data: {
+        deletedAt: updateManyArg.data.deletedAt,
+      },
+    });
+    expect(deleteStoryFileBestEffort).toHaveBeenCalledWith('story-1.webp');
+    expect(storyUpdateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      deleteStoryFileBestEffort.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('keeps expired story cleanup successful if physical deletion fails', async () => {
+    const { deleteStoryFileBestEffort, service } = createCleanupService({
+      cleanupFails: true,
+    });
+    const consoleError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    await expect(service.cleanupExpiredStories()).resolves.toEqual({
+      markedDeleted: 1,
+      deletedMediaFiles: 0,
+      failedMediaDeletes: 1,
+    });
+
+    expect(deleteStoryFileBestEffort).toHaveBeenCalledWith('story-1.webp');
+    expect(consoleError).toHaveBeenCalledWith(
+      'Could not clean up expired story media:',
+      expect.any(Error),
+    );
+    consoleError.mockRestore();
+  });
+
+  it('skips already-deleted stories during expired story cleanup', async () => {
+    const {
+      deleteStoryFileBestEffort,
+      service,
+      storyFindMany,
+      storyUpdateMany,
+    } = createCleanupService({
+      expiredStories: [],
+    });
+
+    await expect(service.cleanupExpiredStories()).resolves.toEqual({
+      markedDeleted: 0,
+      deletedMediaFiles: 0,
+      failedMediaDeletes: 0,
+    });
+
+    const findManyArg = storyFindMany.mock.calls[0][0];
+
+    expect(findManyArg.where.deletedAt).toBeNull();
+    expect(findManyArg.where.mediaStorageKey).toEqual({ not: null });
+    expect(storyUpdateMany).not.toHaveBeenCalled();
+    expect(deleteStoryFileBestEffort).not.toHaveBeenCalled();
   });
 
   it('filters story owner avatars by profile photo privacy', async () => {

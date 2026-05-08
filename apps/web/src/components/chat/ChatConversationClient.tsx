@@ -878,7 +878,7 @@ function VideoRecordingPreview({
 export default function ChatConversationClient({
   chatId,
 }: ChatConversationClientProps) {
-  const { user, isReady } = useAuth();
+  const { user, accessToken, isReady } = useAuth();
   const { settings } = useAppSettings();
   const { t } = useI18n();
   const router = useRouter();
@@ -1466,17 +1466,20 @@ export default function ChatConversationClient({
   );
 
   useEffect(() => {
-    if (!currentUserId) return;
+    if (!currentUserId || !accessToken) return;
 
     const socket = io(API_BASE_URL, {
       transports: ["websocket"],
+      auth: {
+        token: accessToken,
+      },
     });
 
     socketRef.current = socket;
 
-    socket.emit("registerUser", { userId: currentUserId });
+    socket.emit("registerUser");
     socket.emit("joinChat", chatId);
-    socket.emit("userOnline", currentUserName);
+    socket.emit("userOnline");
 
     const pendingGlobalCall =
       readNotificationPendingCallFromUrl() ?? readGlobalPendingCall();
@@ -1918,6 +1921,7 @@ export default function ChatConversationClient({
     startIncomingCallRingtone,
     stopIncomingCallRingtone,
     stopOutgoingCallRingtone,
+    accessToken,
     currentUserId,
     currentUserName,
   ]);

@@ -19,7 +19,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { API_BASE_URL, apiFetch, apiUrl } from "@/lib/api";
+import { apiFetch, apiUrl } from "@/lib/api";
 import { getStoredAccessToken } from "@/lib/auth-storage";
 
 type SharedContentTab = "media" | "files" | "audio";
@@ -91,18 +91,6 @@ function formatSharedDate(value: string) {
   });
 }
 
-function normalizeMediaUrl(url: string) {
-  if (url.startsWith("http://localhost:4000")) {
-    return url.replace("http://localhost:4000", API_BASE_URL);
-  }
-
-  if (url.startsWith("http://") || url.startsWith("https://")) {
-    return url;
-  }
-
-  return apiUrl(url);
-}
-
 function getSharedType(message: SharedMessage): SharedContentTab | "video" | null {
   if (message.type === "image") return "media";
   if (message.type === "video") return "video";
@@ -144,7 +132,7 @@ function matchesQuery(message: SharedMessage, query: string) {
 
 async function fetchMediaBlob(url: string) {
   const token = getStoredAccessToken();
-  const response = await fetch(normalizeMediaUrl(url), {
+  const response = await fetch(apiUrl(url), {
     headers: token
       ? {
           Authorization: `Bearer ${token}`,

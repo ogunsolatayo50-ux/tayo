@@ -1,24 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-
-const DEFAULT_ALLOWED_ORIGINS = [
-  'http://localhost:3000',
-  'http://localhost:3001',
-];
-
-function getAllowedOrigins() {
-  const rawOrigins = process.env.CORS_ORIGINS;
-
-  if (!rawOrigins) {
-    return DEFAULT_ALLOWED_ORIGINS;
-  }
-
-  return rawOrigins
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-}
+import { getAllowedOrigins } from './config/cors.config';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);

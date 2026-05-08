@@ -195,19 +195,36 @@ export class MessagesService {
       data.file,
     );
 
-    const createdMessage = await this.prisma.message.create({
-      data: {
-        chatId: data.chatId,
-        senderId: data.senderId,
-        sender: data.sender,
-        content: storedFile.url,
-        fileName: storedFile.fileName,
-        type: storedFile.messageType,
-        mediaStorageKey: storedFile.storageKey,
-        mediaMimeType: storedFile.mimeType,
-        mediaSize: storedFile.size,
-      },
-    });
+    let createdMessage;
+
+    try {
+      createdMessage = await this.prisma.message.create({
+        data: {
+          chatId: data.chatId,
+          senderId: data.senderId,
+          sender: data.sender,
+          content: storedFile.url,
+          fileName: storedFile.fileName,
+          type: storedFile.messageType,
+          mediaStorageKey: storedFile.storageKey,
+          mediaMimeType: storedFile.mimeType,
+          mediaSize: storedFile.size,
+        },
+      });
+    } catch (error) {
+      try {
+        await this.mediaStorageService.deleteMessageFileBestEffort(
+          storedFile.storageKey,
+        );
+      } catch (cleanupError) {
+        console.error(
+          'Could not clean up orphaned message media:',
+          cleanupError,
+        );
+      }
+
+      throw error;
+    }
 
     await this.createMessageReceipts({
       chatId: data.chatId,
@@ -538,6 +555,7 @@ export class MessagesService {
         chatId: true,
         senderId: true,
         isDeleted: true,
+        mediaStorageKey: true,
       },
     });
 
@@ -581,6 +599,19 @@ export class MessagesService {
       },
       include: this.messageInclude(),
     });
+
+    if (message.mediaStorageKey) {
+      try {
+        await this.mediaStorageService.deleteMessageFileBestEffort(
+          message.mediaStorageKey,
+        );
+      } catch (cleanupError) {
+        console.error(
+          'Could not clean up deleted message media:',
+          cleanupError,
+        );
+      }
+    }
 
     this.messagesGateway.emitMessageUpdated(message.chatId, deletedMessage);
 

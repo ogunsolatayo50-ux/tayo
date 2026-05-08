@@ -138,19 +138,31 @@ export class StoriesService {
       Date.now() + STORY_EXPIRY_HOURS * 60 * 60 * 1000,
     );
 
-    return this.prisma.story.create({
-      data: {
-        ownerId: data.currentUserId,
-        mediaUrl: storedFile.url,
-        mediaStorageKey: storedFile.storageKey,
-        mediaType: storedFile.mediaType,
-        mimeType: storedFile.mimeType,
-        fileName: storedFile.fileName,
-        size: storedFile.size,
-        caption: caption || null,
-        expiresAt,
-      },
-    });
+    try {
+      return await this.prisma.story.create({
+        data: {
+          ownerId: data.currentUserId,
+          mediaUrl: storedFile.url,
+          mediaStorageKey: storedFile.storageKey,
+          mediaType: storedFile.mediaType,
+          mimeType: storedFile.mimeType,
+          fileName: storedFile.fileName,
+          size: storedFile.size,
+          caption: caption || null,
+          expiresAt,
+        },
+      });
+    } catch (error) {
+      try {
+        await this.mediaStorageService.deleteStoryFileBestEffort(
+          storedFile.storageKey,
+        );
+      } catch (cleanupError) {
+        console.error('Could not clean up orphaned story media:', cleanupError);
+      }
+
+      throw error;
+    }
   }
 
   async markViewed(data: { storyId: string; currentUserId: string }) {
@@ -196,6 +208,7 @@ export class StoriesService {
       },
       select: {
         ownerId: true,
+        mediaStorageKey: true,
       },
     });
 
@@ -207,7 +220,7 @@ export class StoriesService {
       throw new ForbiddenException('You can only delete your own story.');
     }
 
-    return this.prisma.story.update({
+    const deletedStory = await this.prisma.story.update({
       where: {
         id: data.storyId,
       },
@@ -215,6 +228,18 @@ export class StoriesService {
         deletedAt: new Date(),
       },
     });
+
+    if (story.mediaStorageKey) {
+      try {
+        await this.mediaStorageService.deleteStoryFileBestEffort(
+          story.mediaStorageKey,
+        );
+      } catch (cleanupError) {
+        console.error('Could not clean up deleted story media:', cleanupError);
+      }
+    }
+
+    return deletedStory;
   }
 
   private createEmptyGroup(data: {

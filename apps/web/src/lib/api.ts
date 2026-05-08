@@ -5,10 +5,32 @@ type ApiFetchOptions = RequestInit & {
 };
 
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
+  (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000").replace(
+    /\/+$/,
+    "",
+  );
+
+const LOCAL_API_ORIGINS = new Set([
+  "http://localhost:4000",
+  "http://127.0.0.1:4000",
+  "http://localhost:4001",
+  "http://127.0.0.1:4001",
+  "http://localhost:8080",
+  "http://127.0.0.1:8080",
+]);
 
 export function apiUrl(path: string) {
   if (path.startsWith("http://") || path.startsWith("https://")) {
+    try {
+      const url = new URL(path);
+
+      if (LOCAL_API_ORIGINS.has(url.origin)) {
+        return `${API_BASE_URL}${url.pathname}${url.search}${url.hash}`;
+      }
+    } catch {
+      return path;
+    }
+
     return path;
   }
 

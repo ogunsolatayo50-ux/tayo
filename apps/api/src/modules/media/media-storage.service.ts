@@ -5,9 +5,10 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { createReadStream } from 'fs';
-import { mkdir, stat, writeFile } from 'fs/promises';
+import { mkdir, stat, unlink, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import * as sharp from 'sharp';
+import { resolveInsideRoot } from '../../common/safe-path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChatsService } from '../chats/chats.service';
 
@@ -108,38 +109,40 @@ const ALLOWED_EXTENSIONS = new Set([
   '.zip',
 ]);
 
-const MIME_TYPES_BY_EXTENSION = new Map([
-  ['.babble', 'application/octet-stream'],
-  ['.jpg', 'image/jpeg'],
-  ['.jpeg', 'image/jpeg'],
-  ['.png', 'image/png'],
-  ['.webp', 'image/webp'],
-  ['.gif', 'image/gif'],
-  ['.webm', 'video/webm'],
-  ['.ogg', 'audio/ogg'],
-  ['.mp3', 'audio/mpeg'],
-  ['.m4a', 'audio/mp4'],
-  ['.wav', 'audio/wav'],
-  ['.mp4', 'video/mp4'],
-  ['.mov', 'video/quicktime'],
-  ['.pdf', 'application/pdf'],
-  ['.txt', 'text/plain'],
-  ['.doc', 'application/msword'],
+const MIME_TYPES_BY_EXTENSION = new Map<string, readonly string[]>([
+  ['.babble', ['application/octet-stream']],
+  ['.jpg', ['image/jpeg']],
+  ['.jpeg', ['image/jpeg']],
+  ['.png', ['image/png']],
+  ['.webp', ['image/webp']],
+  ['.gif', ['image/gif']],
+  ['.webm', ['audio/webm', 'video/webm']],
+  ['.ogg', ['audio/ogg']],
+  ['.mp3', ['audio/mpeg']],
+  ['.m4a', ['audio/mp4', 'video/mp4']],
+  ['.wav', ['audio/wav', 'audio/x-wav']],
+  ['.mp4', ['video/mp4', 'audio/mp4']],
+  ['.mov', ['video/quicktime']],
+  ['.pdf', ['application/pdf']],
+  ['.txt', ['text/plain']],
+  ['.doc', ['application/msword']],
   [
     '.docx',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
   ],
-  ['.xls', 'application/vnd.ms-excel'],
+  ['.xls', ['application/vnd.ms-excel']],
   [
     '.xlsx',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
   ],
-  ['.ppt', 'application/vnd.ms-powerpoint'],
+  ['.ppt', ['application/vnd.ms-powerpoint']],
   [
     '.pptx',
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    [
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    ],
   ],
-  ['.zip', 'application/zip'],
+  ['.zip', ['application/zip']],
 ]);
 
 @Injectable()
@@ -156,12 +159,13 @@ export class MediaStorageService {
     'stories',
   );
 
-  private readonly publicBaseUrl =
-    process.env.MEDIA_MESSAGE_BASE_URL ??
-    'http://localhost:4000/media/messages';
+  private readonly publicBaseUrl = (
+    process.env.MEDIA_MESSAGE_BASE_URL ?? 'http://localhost:4000/media/messages'
+  ).replace(/\/+$/, '');
 
-  private readonly storyPublicBaseUrl =
-    process.env.MEDIA_STORY_BASE_URL ?? 'http://localhost:4000/media/stories';
+  private readonly storyPublicBaseUrl = (
+    process.env.MEDIA_STORY_BASE_URL ?? 'http://localhost:4000/media/stories'
+  ).replace(/\/+$/, '');
 
   private readonly maxFileSizeBytes =
     Number(process.env.MAX_UPLOAD_MB ?? DEFAULT_MAX_FILE_SIZE_MB) * 1024 * 1024;
@@ -192,7 +196,7 @@ export class MediaStorageService {
       ? `${randomUUID()}.webp`
       : `${randomUUID()}${originalExtension}`;
 
-    const storedPath = join(this.uploadRoot, storageKey);
+    const storedPath = this.resolveStoredFilePath(this.uploadRoot, storageKey);
 
     await mkdir(this.uploadRoot, { recursive: true });
 
@@ -218,7 +222,10 @@ export class MediaStorageService {
     this.validateStoryImage(file);
 
     const storageKey = `${randomUUID()}.webp`;
-    const storedPath = join(this.storyUploadRoot, storageKey);
+    const storedPath = this.resolveStoredFilePath(
+      this.storyUploadRoot,
+      storageKey,
+    );
 
     await mkdir(this.storyUploadRoot, { recursive: true });
     await this.optimizeAndSaveImage(file.buffer, storedPath);
@@ -234,6 +241,14 @@ export class MediaStorageService {
     };
   }
 
+  async deleteMessageFileBestEffort(storageKey: string) {
+    await this.deleteStoredFileBestEffort(this.uploadRoot, storageKey);
+  }
+
+  async deleteStoryFileBestEffort(storageKey: string) {
+    await this.deleteStoredFileBestEffort(this.storyUploadRoot, storageKey);
+  }
+
   async getMessageMediaForUser(storageKey: string, userId: string) {
     if (!this.isSafeStorageKey(storageKey)) {
       throw new BadRequestException('Invalid media key.');
@@ -242,6 +257,7 @@ export class MediaStorageService {
     const message = await this.prisma.message.findFirst({
       where: {
         mediaStorageKey: storageKey,
+        isDeleted: false,
       },
       select: {
         chatId: true,
@@ -257,7 +273,7 @@ export class MediaStorageService {
 
     await this.chatsService.assertUserIsChatMember(message.chatId, userId);
 
-    const filePath = join(this.uploadRoot, storageKey);
+    const filePath = this.resolveStoredFilePath(this.uploadRoot, storageKey);
 
     let fileStat;
 
@@ -303,7 +319,10 @@ export class MediaStorageService {
 
     await this.assertCanAccessStoryOwner(story.ownerId, userId);
 
-    const filePath = join(this.storyUploadRoot, storageKey);
+    const filePath = this.resolveStoredFilePath(
+      this.storyUploadRoot,
+      storageKey,
+    );
 
     let fileStat;
 
@@ -356,6 +375,18 @@ export class MediaStorageService {
 
     if (!ALLOWED_EXTENSIONS.has(extension)) {
       throw new BadRequestException('This file extension is not allowed.');
+    }
+
+    if (
+      !this.isMimeTypeCompatibleWithExtension(normalizedMimeType, extension)
+    ) {
+      throw new BadRequestException(
+        'File type does not match the file extension.',
+      );
+    }
+
+    if (normalizedMimeType === 'image/gif' && !this.hasGifHeader(file.buffer)) {
+      throw new BadRequestException('GIF file is invalid.');
     }
   }
 
@@ -425,13 +456,16 @@ export class MediaStorageService {
     return 'file';
   }
 
-  private normalizeMimeType(mimeType?: string | null) {
+  private normalizeMimeType(mimeType?: string | null): string {
     return mimeType?.split(';')[0]?.trim().toLowerCase() ?? '';
   }
 
-  private resolveMimeType(mimeType: string | undefined, extension: string) {
+  private resolveMimeType(
+    mimeType: string | undefined,
+    extension: string,
+  ): string {
     const normalizedMimeType = this.normalizeMimeType(mimeType);
-    const inferredMimeType = MIME_TYPES_BY_EXTENSION.get(extension);
+    const inferredMimeType = this.getPreferredMimeTypeForExtension(extension);
 
     if (
       (!normalizedMimeType ||
@@ -445,7 +479,80 @@ export class MediaStorageService {
   }
 
   private isSafeStorageKey(storageKey: string) {
-    return /^[a-f0-9-]+\.[a-z0-9]+$/i.test(storageKey);
+    if (!/^[a-f0-9-]+\.[a-z0-9]+$/i.test(storageKey)) {
+      return false;
+    }
+
+    return ALLOWED_EXTENSIONS.has(extname(storageKey).toLowerCase());
+  }
+
+  private getPreferredMimeTypeForExtension(
+    extension: string,
+  ): string | undefined {
+    const mimeTypes = MIME_TYPES_BY_EXTENSION.get(extension);
+
+    if (!mimeTypes) {
+      return undefined;
+    }
+
+    return mimeTypes[0];
+  }
+
+  private isMimeTypeCompatibleWithExtension(
+    mimeType: string,
+    extension: string,
+  ) {
+    const mimeTypes = MIME_TYPES_BY_EXTENSION.get(extension);
+
+    if (!mimeTypes) {
+      return false;
+    }
+
+    return mimeTypes.includes(mimeType);
+  }
+
+  private hasGifHeader(buffer: Buffer) {
+    if (buffer.length < 6) {
+      return false;
+    }
+
+    const header = buffer.subarray(0, 6).toString('ascii');
+
+    return header === 'GIF87a' || header === 'GIF89a';
+  }
+
+  private resolveStoredFilePath(root: string, storageKey: string) {
+    if (!this.isSafeStorageKey(storageKey)) {
+      throw new BadRequestException('Invalid media key.');
+    }
+
+    const filePath = resolveInsideRoot(root, storageKey);
+
+    if (!filePath) {
+      throw new BadRequestException('Invalid media key.');
+    }
+
+    return filePath;
+  }
+
+  private async deleteStoredFileBestEffort(root: string, storageKey: string) {
+    let filePath: string;
+
+    try {
+      filePath = this.resolveStoredFilePath(root, storageKey);
+    } catch {
+      return;
+    }
+
+    try {
+      await unlink(filePath);
+    } catch (error) {
+      const fileError = error as NodeJS.ErrnoException;
+
+      if (fileError.code !== 'ENOENT') {
+        console.error('Could not delete orphaned media file:', error);
+      }
+    }
   }
 
   private async assertCanAccessStoryOwner(ownerId: string, userId: string) {

@@ -110,7 +110,7 @@ function clearPendingCallSignals(callId?: string) {
 }
 
 export default function CallProvider({ children }: CallProviderProps) {
-  const { user, isReady } = useAuth();
+  const { user, accessToken, isReady } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
@@ -202,7 +202,7 @@ export default function CallProvider({ children }: CallProviderProps) {
   );
 
   useEffect(() => {
-    if (!isReady || !user) {
+    if (!isReady || !user || !accessToken) {
       socketRef.current?.disconnect();
       socketRef.current = null;
       return;
@@ -210,10 +210,13 @@ export default function CallProvider({ children }: CallProviderProps) {
 
     const socket = io(API_BASE_URL, {
       transports: ["websocket"],
+      auth: {
+        token: accessToken,
+      },
     });
 
     socketRef.current = socket;
-    socket.emit("registerUser", { userId: user.id });
+    socket.emit("registerUser");
 
     socket.on("call:ring", (payload: CallSignalPayload) => {
       if (
@@ -295,7 +298,7 @@ export default function CallProvider({ children }: CallProviderProps) {
         socketRef.current = null;
       }
     };
-  }, [isReady, user]);
+  }, [accessToken, isReady, user]);
 
   function handleOpenIncomingCall() {
     if (!incomingCall) return;

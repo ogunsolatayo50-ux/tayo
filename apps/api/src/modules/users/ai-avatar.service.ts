@@ -8,6 +8,7 @@ import {
 import { randomUUID } from 'crypto';
 import { readFile, writeFile, mkdir } from 'fs/promises';
 import { basename, extname, join } from 'path';
+import { resolveInsideRoot } from '../../common/safe-path';
 import {
   AI_AVATAR_STYLE_IDS,
   AiAvatarStyleId,
@@ -57,8 +58,9 @@ const MAX_GENERATIONS_PER_WINDOW = 6;
 @Injectable()
 export class AiAvatarService {
   private readonly uploadsRoot = join(process.cwd(), 'uploads');
-  private readonly publicBaseUrl =
-    process.env.PUBLIC_UPLOADS_BASE_URL ?? 'http://localhost:4000/uploads';
+  private readonly publicBaseUrl = (
+    process.env.PUBLIC_UPLOADS_BASE_URL ?? 'http://localhost:4000/uploads'
+  ).replace(/\/+$/, '');
   private readonly generationAttempts = new Map<
     string,
     { count: number; resetAt: number }
@@ -106,7 +108,7 @@ export class AiAvatarService {
 
     const storageKey = `ai-avatar-${randomUUID()}.webp`;
     await mkdir(this.uploadsRoot, { recursive: true });
-    await writeFile(join(this.uploadsRoot, storageKey), generatedBuffer);
+    await writeFile(this.resolveUploadPath(storageKey), generatedBuffer);
 
     return {
       avatarUrl: `${this.publicBaseUrl}/${storageKey}`,
@@ -249,7 +251,7 @@ export class AiAvatarService {
       );
     }
 
-    const buffer = await readFile(join(this.uploadsRoot, fileName)).catch(
+    const buffer = await readFile(this.resolveUploadPath(fileName)).catch(
       () => {
         throw new BadRequestException('The current avatar file was not found.');
       },
@@ -279,6 +281,16 @@ export class AiAvatarService {
         `Image must be ${MAX_AI_AVATAR_FILE_SIZE_MB}MB or smaller.`,
       );
     }
+  }
+
+  private resolveUploadPath(fileName: string) {
+    const filePath = resolveInsideRoot(this.uploadsRoot, fileName);
+
+    if (!filePath) {
+      throw new BadRequestException('Invalid avatar file path.');
+    }
+
+    return filePath;
   }
 
   private parseStyleId(styleId?: string): AiAvatarStyleId {

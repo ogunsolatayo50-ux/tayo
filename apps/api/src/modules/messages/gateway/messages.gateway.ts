@@ -5,12 +5,19 @@ import {
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
+  WsException,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { createClient } from 'redis';
+import { verify } from 'jsonwebtoken';
+import type { JwtPayload as JsonWebTokenPayload } from 'jsonwebtoken';
 import webPush from 'web-push';
+import { getAllowedOrigins } from '../../../config/cors.config';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { getJwtSecret } from '../../auth/jwt.config';
+import { CallsService } from '../../calls/calls.service';
+import { ChatsService } from '../../chats/chats.service';
 
 type TypingPayload = {
   chatId: string;
@@ -21,12 +28,6 @@ type PresencePayload = {
   userName: string;
   isOnline: boolean;
 };
-
-type RegisterUserPayload =
-  | string
-  | {
-      userId: string;
-    };
 
 type CallSignalPayload = {
   chatId: string;
@@ -49,9 +50,50 @@ type PushSendError = Error & {
   statusCode?: number;
 };
 
+type SocketJwtPayload = JsonWebTokenPayload & {
+  sub?: string;
+  fullName?: string;
+  phoneNumber?: string;
+};
+
+type SocketUser = {
+  userId: string;
+  fullName: string;
+  phoneNumber: string;
+};
+
+type CallSessionForSignal = {
+  callId: string;
+  chatId: string;
+  callerId: string;
+  receiverId: string;
+  callType: string;
+  status: string;
+};
+
+type CallSignalEventName =
+  | 'call:ring'
+  | 'call:offer'
+  | 'call:answer'
+  | 'call:ice-candidate'
+  | 'call:accept'
+  | 'call:reject'
+  | 'call:end';
+
+const CALLER_ONLY_SIGNAL_EVENTS: CallSignalEventName[] = [
+  'call:ring',
+  'call:offer',
+];
+
+const RECEIVER_ONLY_SIGNAL_EVENTS: CallSignalEventName[] = [
+  'call:answer',
+  'call:accept',
+];
+
 @WebSocketGateway({
   cors: {
-    origin: '*',
+    origin: getAllowedOrigins(),
+    credentials: true,
   },
 })
 export class MessagesGateway
@@ -60,9 +102,14 @@ export class MessagesGateway
   @WebSocketServer()
   server!: Server;
 
-  private onlineUsers = new Set<string>();
+  private onlineUserSocketCounts = new Map<string, number>();
+  private onlineSocketIds = new Set<string>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly chatsService: ChatsService,
+    private readonly callsService: CallsService,
+  ) {}
 
   private configureWebPush() {
     const publicKey = process.env.VAPID_PUBLIC_KEY;
@@ -145,7 +192,267 @@ export class MessagesGateway
     );
   }
 
-  async afterInit() {
+  private getAuthToken(client: Socket) {
+    const handshakeAuth = client.handshake.auth as
+      | Record<string, unknown>
+      | undefined;
+    const authToken = handshakeAuth?.token;
+
+    if (typeof authToken === 'string' && authToken.trim()) {
+      return authToken.trim();
+    }
+
+    const header = client.handshake.headers.authorization;
+    const authorization =
+      typeof header === 'string'
+        ? header
+        : Array.isArray(header)
+          ? header[0]
+          : '';
+
+    if (authorization?.startsWith('Bearer ')) {
+      return authorization.slice('Bearer '.length).trim();
+    }
+
+    const queryToken = client.handshake.query.token;
+
+    if (typeof queryToken === 'string' && queryToken.trim()) {
+      return queryToken.trim();
+    }
+
+    return null;
+  }
+
+  private authenticateSocket(client: Socket) {
+    const token = this.getAuthToken(client);
+
+    if (!token) {
+      throw new Error('Missing socket authentication token.');
+    }
+
+    const payload = verify(token, getJwtSecret()) as SocketJwtPayload | string;
+
+    if (
+      typeof payload !== 'object' ||
+      typeof payload.sub !== 'string' ||
+      typeof payload.fullName !== 'string' ||
+      typeof payload.phoneNumber !== 'string'
+    ) {
+      throw new Error('Invalid socket authentication token.');
+    }
+
+    const data = client.data as Partial<SocketUser>;
+    data.userId = payload.sub;
+    data.fullName = payload.fullName;
+    data.phoneNumber = payload.phoneNumber;
+  }
+
+  private getSocketUser(client: Socket): SocketUser {
+    const { userId, fullName, phoneNumber } =
+      client.data as Partial<SocketUser>;
+
+    if (
+      typeof userId !== 'string' ||
+      typeof fullName !== 'string' ||
+      typeof phoneNumber !== 'string'
+    ) {
+      throw new WsException('Unauthenticated socket.');
+    }
+
+    return {
+      userId,
+      fullName,
+      phoneNumber,
+    };
+  }
+
+  private getSocketUserOrNull(client: Socket): SocketUser | null {
+    try {
+      return this.getSocketUser(client);
+    } catch {
+      return null;
+    }
+  }
+
+  private getUserRoom(userId: string) {
+    return `user:${userId}`;
+  }
+
+  private markSocketOnline(client: Socket, user: SocketUser) {
+    if (this.onlineSocketIds.has(client.id)) {
+      return;
+    }
+
+    this.onlineSocketIds.add(client.id);
+
+    const currentCount = this.onlineUserSocketCounts.get(user.userId) ?? 0;
+    this.onlineUserSocketCounts.set(user.userId, currentCount + 1);
+
+    if (currentCount === 0) {
+      this.server.emit('presenceUpdate', {
+        userName: user.fullName,
+        isOnline: true,
+      } satisfies PresencePayload);
+    }
+  }
+
+  private markSocketOffline(client: Socket, user: SocketUser) {
+    if (!this.onlineSocketIds.has(client.id)) {
+      return;
+    }
+
+    this.onlineSocketIds.delete(client.id);
+
+    const currentCount = this.onlineUserSocketCounts.get(user.userId) ?? 0;
+    const nextCount = Math.max(currentCount - 1, 0);
+
+    if (nextCount > 0) {
+      this.onlineUserSocketCounts.set(user.userId, nextCount);
+      return;
+    }
+
+    this.onlineUserSocketCounts.delete(user.userId);
+
+    if (currentCount > 0) {
+      this.server.emit('presenceUpdate', {
+        userName: user.fullName,
+        isOnline: false,
+      } satisfies PresencePayload);
+    }
+  }
+
+  private async assertChatMember(chatId: string, userId: string) {
+    const normalizedChatId = chatId?.trim();
+
+    if (!normalizedChatId) {
+      throw new WsException('Chat ID is required.');
+    }
+
+    try {
+      await this.chatsService.assertUserIsChatMember(normalizedChatId, userId);
+    } catch (error) {
+      throw new WsException(
+        error instanceof Error
+          ? error.message
+          : 'You are not a member of this chat.',
+      );
+    }
+
+    return normalizedChatId;
+  }
+
+  private assertSignalSenderIsAllowed(
+    eventName: CallSignalEventName,
+    session: CallSessionForSignal,
+    senderId: string,
+  ) {
+    if (
+      CALLER_ONLY_SIGNAL_EVENTS.includes(eventName) &&
+      session.callerId !== senderId
+    ) {
+      throw new WsException('Only the caller can send this call signal.');
+    }
+
+    if (
+      RECEIVER_ONLY_SIGNAL_EVENTS.includes(eventName) &&
+      session.receiverId !== senderId
+    ) {
+      throw new WsException('Only the receiver can send this call signal.');
+    }
+  }
+
+  private async buildCallSignalPayload(
+    client: Socket,
+    eventName: CallSignalEventName,
+    payload: CallSignalPayload,
+  ): Promise<CallSignalPayload> {
+    const user = this.getSocketUser(client);
+    const chatId = await this.assertChatMember(payload?.chatId, user.userId);
+    const callId = payload?.callId?.trim();
+
+    if (!callId) {
+      throw new WsException('Call ID is required.');
+    }
+
+    const session = (await this.callsService.findSessionForUser(
+      callId,
+      user.userId,
+    )) as CallSessionForSignal;
+
+    if (session.chatId !== chatId) {
+      throw new WsException('Call does not belong to this chat.');
+    }
+
+    if (payload.callType && payload.callType !== session.callType) {
+      throw new WsException('Call type does not match this call.');
+    }
+
+    if (
+      session.callerId !== user.userId &&
+      session.receiverId !== user.userId
+    ) {
+      throw new WsException('You are not a participant in this call.');
+    }
+
+    this.assertSignalSenderIsAllowed(eventName, session, user.userId);
+
+    const otherParticipantId =
+      session.callerId === user.userId ? session.receiverId : session.callerId;
+    const requestedTargetId = payload.toUserId?.trim();
+    const targetUserId = requestedTargetId || otherParticipantId;
+
+    if (
+      targetUserId !== session.callerId &&
+      targetUserId !== session.receiverId
+    ) {
+      throw new WsException('Call signal target is not a call participant.');
+    }
+
+    if (targetUserId === user.userId) {
+      throw new WsException(
+        'Call signal target must be the other participant.',
+      );
+    }
+
+    return {
+      chatId,
+      callId: session.callId,
+      callType: session.callType === 'video' ? 'video' : 'voice',
+      fromUserId: user.userId,
+      fromUserName: user.fullName,
+      toUserId: targetUserId,
+      signal: payload.signal,
+      reason: payload.reason,
+    };
+  }
+
+  private emitCallSignal(
+    eventName: CallSignalEventName,
+    payload: CallSignalPayload,
+  ) {
+    if (!payload.toUserId) {
+      return;
+    }
+
+    this.server.to(this.getUserRoom(payload.toUserId)).emit(eventName, payload);
+  }
+
+  async afterInit(server: Server) {
+    server.use((client, next) => {
+      try {
+        this.authenticateSocket(client);
+        next();
+      } catch (error) {
+        next(
+          new Error(
+            error instanceof Error
+              ? error.message
+              : 'Unauthorized socket connection.',
+          ),
+        );
+      }
+    });
+
     try {
       const pubClient = createClient({
         url: `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT}`,
@@ -158,117 +465,155 @@ export class MessagesGateway
 
       this.server.adapter(createAdapter(pubClient, subClient));
 
-      console.log('✅ Redis adapter connected');
+      console.log('Redis adapter connected');
     } catch (error) {
-      console.error('❌ Redis connection failed:', error);
+      console.error('Redis connection failed:', error);
     }
   }
 
   handleConnection(client: Socket) {
+    const user = this.getSocketUser(client);
+
+    client.join(this.getUserRoom(user.userId));
+    this.markSocketOnline(client, user);
+
     console.log(`Client connected: ${client.id}`);
   }
 
   handleDisconnect(client: Socket) {
+    const user = this.getSocketUserOrNull(client);
+
+    if (user) {
+      this.markSocketOffline(client, user);
+    }
+
     console.log(`Client disconnected: ${client.id}`);
   }
 
   @SubscribeMessage('joinChat')
-  handleJoinChat(client: Socket, chatId: string) {
-    client.join(chatId);
+  async handleJoinChat(client: Socket, chatId: string) {
+    const user = this.getSocketUser(client);
+    const joinedChatId = await this.assertChatMember(chatId, user.userId);
+
+    client.join(joinedChatId);
   }
 
   @SubscribeMessage('registerUser')
-  handleRegisterUser(client: Socket, payload: RegisterUserPayload) {
-    const userId = typeof payload === 'string' ? payload : payload?.userId;
-
-    if (!userId) {
-      return;
-    }
-
-    client.join(`user:${userId}`);
+  handleRegisterUser(client: Socket) {
+    const user = this.getSocketUser(client);
+    client.join(this.getUserRoom(user.userId));
   }
 
   @SubscribeMessage('userOnline')
-  handleUserOnline(client: Socket, userName: string) {
-    this.onlineUsers.add(userName);
-
-    this.server.emit('presenceUpdate', {
-      userName,
-      isOnline: true,
-    } satisfies PresencePayload);
+  handleUserOnline(client: Socket) {
+    const user = this.getSocketUser(client);
+    this.markSocketOnline(client, user);
   }
 
   @SubscribeMessage('userOffline')
-  handleUserOffline(client: Socket, userName: string) {
-    this.onlineUsers.delete(userName);
-
-    this.server.emit('presenceUpdate', {
-      userName,
-      isOnline: false,
-    } satisfies PresencePayload);
+  handleUserOffline(client: Socket) {
+    const user = this.getSocketUser(client);
+    this.markSocketOffline(client, user);
   }
 
   @SubscribeMessage('typingStart')
-  handleTypingStart(client: Socket, payload: TypingPayload) {
-    client.to(payload.chatId).emit('typingStart', payload);
+  async handleTypingStart(client: Socket, payload: TypingPayload) {
+    const user = this.getSocketUser(client);
+    const chatId = await this.assertChatMember(payload.chatId, user.userId);
+
+    client.to(chatId).emit('typingStart', {
+      chatId,
+      userName: user.fullName,
+    } satisfies TypingPayload);
   }
 
   @SubscribeMessage('typingStop')
-  handleTypingStop(client: Socket, payload: TypingPayload) {
-    client.to(payload.chatId).emit('typingStop', payload);
-  }
+  async handleTypingStop(client: Socket, payload: TypingPayload) {
+    const user = this.getSocketUser(client);
+    const chatId = await this.assertChatMember(payload.chatId, user.userId);
 
-  private emitCallSignal(
-    client: Socket,
-    eventName: string,
-    payload: CallSignalPayload,
-  ) {
-    if (!payload?.chatId) {
-      return;
-    }
-
-    if (payload.toUserId) {
-      this.server.to(`user:${payload.toUserId}`).emit(eventName, payload);
-      return;
-    }
-
-    client.to(payload.chatId).emit(eventName, payload);
+    client.to(chatId).emit('typingStop', {
+      chatId,
+      userName: user.fullName,
+    } satisfies TypingPayload);
   }
 
   @SubscribeMessage('call:ring')
   async handleCallRing(client: Socket, payload: CallSignalPayload) {
-    this.emitCallSignal(client, 'call:ring', payload);
-    await this.sendIncomingCallPush(payload);
+    const safePayload = await this.buildCallSignalPayload(
+      client,
+      'call:ring',
+      payload,
+    );
+
+    this.emitCallSignal('call:ring', safePayload);
+    await this.sendIncomingCallPush(safePayload);
   }
 
   @SubscribeMessage('call:offer')
-  handleCallOffer(client: Socket, payload: CallSignalPayload) {
-    this.emitCallSignal(client, 'call:offer', payload);
+  async handleCallOffer(client: Socket, payload: CallSignalPayload) {
+    const safePayload = await this.buildCallSignalPayload(
+      client,
+      'call:offer',
+      payload,
+    );
+
+    this.emitCallSignal('call:offer', safePayload);
   }
 
   @SubscribeMessage('call:answer')
-  handleCallAnswer(client: Socket, payload: CallSignalPayload) {
-    this.emitCallSignal(client, 'call:answer', payload);
+  async handleCallAnswer(client: Socket, payload: CallSignalPayload) {
+    const safePayload = await this.buildCallSignalPayload(
+      client,
+      'call:answer',
+      payload,
+    );
+
+    this.emitCallSignal('call:answer', safePayload);
   }
 
   @SubscribeMessage('call:ice-candidate')
-  handleCallIceCandidate(client: Socket, payload: CallSignalPayload) {
-    this.emitCallSignal(client, 'call:ice-candidate', payload);
+  async handleCallIceCandidate(client: Socket, payload: CallSignalPayload) {
+    const safePayload = await this.buildCallSignalPayload(
+      client,
+      'call:ice-candidate',
+      payload,
+    );
+
+    this.emitCallSignal('call:ice-candidate', safePayload);
   }
 
   @SubscribeMessage('call:accept')
-  handleCallAccept(client: Socket, payload: CallSignalPayload) {
-    this.emitCallSignal(client, 'call:accept', payload);
+  async handleCallAccept(client: Socket, payload: CallSignalPayload) {
+    const safePayload = await this.buildCallSignalPayload(
+      client,
+      'call:accept',
+      payload,
+    );
+
+    this.emitCallSignal('call:accept', safePayload);
   }
 
   @SubscribeMessage('call:reject')
-  handleCallReject(client: Socket, payload: CallSignalPayload) {
-    this.emitCallSignal(client, 'call:reject', payload);
+  async handleCallReject(client: Socket, payload: CallSignalPayload) {
+    const safePayload = await this.buildCallSignalPayload(
+      client,
+      'call:reject',
+      payload,
+    );
+
+    this.emitCallSignal('call:reject', safePayload);
   }
 
   @SubscribeMessage('call:end')
-  handleCallEnd(client: Socket, payload: CallSignalPayload) {
-    this.emitCallSignal(client, 'call:end', payload);
+  async handleCallEnd(client: Socket, payload: CallSignalPayload) {
+    const safePayload = await this.buildCallSignalPayload(
+      client,
+      'call:end',
+      payload,
+    );
+
+    this.emitCallSignal('call:end', safePayload);
   }
 
   emitNewMessage(chatId: string, message: unknown) {

@@ -11,7 +11,7 @@ import Image from "next/image";
 import { AlertCircle, Download, FileText } from "lucide-react";
 import WaveSurfer from "wavesurfer.js";
 import { getStoredAccessToken } from "@/lib/auth-storage";
-import { API_BASE_URL, apiUrl } from "@/lib/api";
+import { apiUrl } from "@/lib/api";
 import { useAppSettings } from "@/components/settings/AppSettingsProvider";
 
 type SecureMediaPreviewProps = {
@@ -100,18 +100,6 @@ function VoiceMessageSentIcon({ className = "h-12 w-7" }: ExactIconProps) {
       viewBox={VOICE_MESSAGE_SENT_ICON_VIEW_BOX}
     />
   );
-}
-
-function normalizeMediaUrl(url: string) {
-  if (url.startsWith("http://localhost:4000")) {
-    return url.replace("http://localhost:4000", API_BASE_URL);
-  }
-
-  if (url.startsWith("http://") || url.startsWith("https://")) {
-    return url;
-  }
-
-  return apiUrl(url);
 }
 
 function formatMediaDuration(seconds: number) {
@@ -214,7 +202,7 @@ function FileAttachmentCard({
       setDownloadError("");
 
       const token = getStoredAccessToken();
-      const response = await fetch(normalizeMediaUrl(sourceUrl), {
+      const response = await fetch(apiUrl(sourceUrl), {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
 
@@ -811,7 +799,7 @@ export default function SecureMediaPreview({
         setErrorMessage("");
 
         const token = getStoredAccessToken();
-        const mediaUrl = normalizeMediaUrl(url);
+        const mediaUrl = apiUrl(url);
 
         const response = await fetch(mediaUrl, {
           headers: token ? { Authorization: `Bearer ${token}` } : undefined,

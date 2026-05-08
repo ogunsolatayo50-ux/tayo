@@ -4,18 +4,14 @@ import { PassportModule } from '@nestjs/passport';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { getJwtModuleOptions } from './jwt.config';
 import { JwtStrategy } from './jwt.strategy';
 
 @Module({
   imports: [
     PrismaModule,
     PassportModule,
-    JwtModule.register({
-      secret: 'babble-super-secret',
-      signOptions: {
-        expiresIn: '7d',
-      },
-    }),
+    JwtModule.register(getJwtModuleOptions()),
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy],

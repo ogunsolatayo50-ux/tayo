@@ -5,6 +5,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { getAllowedOrigins } from '../../../config/cors.config';
 
 type CallUserPayload = {
   toUserId: string;
@@ -18,7 +19,10 @@ type SignalPayload = {
 };
 
 @WebSocketGateway({
-  cors: { origin: '*' },
+  cors: {
+    origin: getAllowedOrigins(),
+    credentials: true,
+  },
 })
 export class CallsGateway {
   @WebSocketServer()

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -13,9 +14,13 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage, memoryStorage } from 'multer';
-import { extname } from 'path';
+import { memoryStorage } from 'multer';
+import { randomUUID } from 'crypto';
+import { mkdir, writeFile } from 'fs/promises';
+import { extname, join } from 'path';
+import * as sharp from 'sharp';
 import type { Request } from 'express';
+import { resolveInsideRoot } from '../../common/safe-path';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiAvatarService } from './ai-avatar.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -33,23 +38,70 @@ type AuthenticatedRequest = Request & {
 
 type UploadedAvatarFile = {
   originalname: string;
-  filename: string;
+  filename?: string;
   mimetype?: string;
   size?: number;
   buffer?: Buffer;
 };
 
-function editFileName(
-  _req: Request,
-  file: UploadedAvatarFile,
-  callback: (error: Error | null, filename: string) => void,
-) {
-  const uniqueName = `${Date.now()}${extname(file.originalname)}`;
-  callback(null, uniqueName);
+const DEFAULT_PUBLIC_UPLOADS_BASE_URL = 'http://localhost:4000/uploads';
+const DEFAULT_MAX_AVATAR_UPLOAD_MB = 5;
+const AVATAR_UPLOAD_ROOT = join(process.cwd(), 'uploads');
+const MAX_AVATAR_UPLOAD_BYTES =
+  Number(process.env.MAX_AVATAR_UPLOAD_MB ?? DEFAULT_MAX_AVATAR_UPLOAD_MB) *
+  1024 *
+  1024;
+
+const ALLOWED_AVATAR_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+const ALLOWED_AVATAR_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+
+function validateAvatarFile(
+  file: UploadedAvatarFile | undefined,
+): asserts file is UploadedAvatarFile & { buffer: Buffer } {
+  if (!file) {
+    throw new BadRequestException('Avatar image is required.');
+  }
+
+  if (!file.buffer) {
+    throw new BadRequestException('Avatar image buffer is missing.');
+  }
+
+  if (!file.originalname) {
+    throw new BadRequestException('Avatar image name is required.');
+  }
+
+  if (!file.mimetype || !ALLOWED_AVATAR_MIME_TYPES.has(file.mimetype)) {
+    throw new BadRequestException('Use a JPG, PNG, or WEBP image.');
+  }
+
+  const extension = extname(file.originalname).toLowerCase();
+
+  if (!ALLOWED_AVATAR_EXTENSIONS.has(extension)) {
+    throw new BadRequestException('Use a JPG, PNG, or WEBP image.');
+  }
+}
+
+function resolveAvatarUploadPath(fileName: string) {
+  const filePath = resolveInsideRoot(AVATAR_UPLOAD_ROOT, fileName);
+
+  if (!filePath) {
+    throw new BadRequestException('Invalid avatar file path.');
+  }
+
+  return filePath;
 }
 
 @Controller('users')
 export class UsersController {
+  private readonly publicUploadsBaseUrl = (
+    process.env.PUBLIC_UPLOADS_BASE_URL ?? DEFAULT_PUBLIC_UPLOADS_BASE_URL
+  ).replace(/\/+$/, '');
+
   constructor(
     private readonly usersService: UsersService,
     private readonly aiAvatarService: AiAvatarService,
@@ -131,17 +183,37 @@ export class UsersController {
   @Post('avatar')
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: diskStorage({
-        destination: './uploads',
-        filename: editFileName,
-      }),
+      storage: memoryStorage(),
+      limits: {
+        fileSize: MAX_AVATAR_UPLOAD_BYTES,
+      },
     }),
   )
   async uploadAvatar(
-    @UploadedFile() file: UploadedAvatarFile,
+    @UploadedFile() file: UploadedAvatarFile | undefined,
     @Req() req: AuthenticatedRequest,
   ) {
-    const fileUrl = `http://localhost:4000/uploads/${file.filename}`;
+    validateAvatarFile(file);
+
+    let avatarBuffer: Buffer;
+
+    try {
+      avatarBuffer = await sharp(file.buffer)
+        .rotate()
+        .webp({
+          quality: Number(process.env.IMAGE_QUALITY ?? 82),
+        })
+        .toBuffer();
+    } catch {
+      throw new BadRequestException('Avatar image could not be processed.');
+    }
+
+    const fileName = `avatar-${randomUUID()}.webp`;
+
+    await mkdir(AVATAR_UPLOAD_ROOT, { recursive: true });
+    await writeFile(resolveAvatarUploadPath(fileName), avatarBuffer);
+
+    const fileUrl = `${this.publicUploadsBaseUrl}/${fileName}`;
 
     const user = await this.prisma.user.update({
       where: { id: req.user.userId },

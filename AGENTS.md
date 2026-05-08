@@ -32,7 +32,7 @@ Framework and runtime:
 Important folders:
 
 - `apps/web/src/app`: routes and route layouts.
-  - `page.tsx`: current root/demo/user listing page.
+  - `page.tsx`: public marketing/root page; it must not fetch real user directory data without auth.
   - `login`, `signup`, `verify`: auth flow screens.
   - `dashboard`, `profile`, `settings`, `chats`, `chats/[chatId]`: main app routes.
 - `apps/web/src/components/auth`: auth providers/guards and shared auth UI.
@@ -88,7 +88,8 @@ Backend conventions:
 
 - Controllers should stay thin and delegate business rules to services.
 - Use DTOs with `class-validator`; global `ValidationPipe` has `whitelist`, `forbidNonWhitelisted`, and `transform` enabled.
-- Protected routes use `@UseGuards(AuthGuard('jwt'))`; unauthenticated public routes currently include signup/login and some user lookup/listing endpoints.
+- Protected routes use `@UseGuards(AuthGuard('jwt'))`; unauthenticated public routes should be limited to intentionally public flows such as signup/login.
+- `GET /users` and `GET /users/phone/:phoneNumber` are authenticated discovery routes. They must return the safe discovery shape only: `id`, `fullName`, `phoneNumber`, `username`, `bio`, and `avatarUrl`. Do not expose settings, identity-key backup fields, push subscriptions, timestamps, or full Prisma user rows from discovery.
 - Always check chat membership with `ChatsService.assertUserIsChatMember` before returning or mutating chat/message media.
 - Keep websocket event names synchronized with the frontend listeners in `ChatConversationClient.tsx` and `CallProvider.tsx`.
 
@@ -170,7 +171,8 @@ Primary gateway:
 - Attempts Redis adapter setup using `REDIS_HOST` and `REDIS_PORT`; failure is logged and the process continues.
 - Handles room joins, user registration, presence, typing, message broadcasts, message receipts/reactions/updates, call signaling, and incoming-call push notifications.
 - `registerUser`, presence, typing, and call signaling must derive identity from `client.data`; do not trust `userId`, `fromUserId`, or `userName` values supplied by socket clients.
-- `joinChat`, typing events, and call signaling must keep using `ChatsService.assertUserIsChatMember`/`CallsService.findSessionForUser` checks before joining rooms or forwarding signals.
+- `joinChat`, typing events, and call signaling must keep using `ChatsService.assertUserIsChatMember` and call-session checks before joining rooms or forwarding signals.
+- Socket call signaling must use `CallsService.getSignalableSessionForUser` before forwarding any `call:*` event. Do not forward signals for terminal or expired sessions, and do not trust client-provided sender identity.
 
 Frontend realtime:
 
@@ -182,7 +184,9 @@ Calls:
 
 - `apps/api/src/modules/calls` persists call sessions in `CallSession`.
 - WebRTC signaling is coordinated through the messages gateway and frontend `simple-peer`.
-- There is also a legacy/simple `CallsGateway` under `modules/calls/calls`, but it is intentionally not registered in `CallsModule`. Do not re-enable it without adding the same JWT handshake and participant checks as `MessagesGateway`.
+- Call IDs are client-generated but may only be reused for the same still-ringing, unexpired session. Closed, expired, or different call sessions must reject reused IDs.
+- Signaling matrix: `call:ring` is caller-only while ringing; `call:offer` is caller-only while ringing or accepted; `call:accept` and `call:answer` are receiver-only while accepted; `call:ice-candidate` is either participant while accepted; `call:reject` and `call:end` are either participant while active. Expired ringing or accepted calls must be marked expired and must not signal.
+- The old unauthenticated simple `CallsGateway` was removed. Do not add a separate call gateway unless it uses the same JWT handshake, participant checks, status checks, and event contract as `MessagesGateway`.
 
 Push notifications:
 
@@ -343,10 +347,10 @@ cd apps/api && npx prisma generate
 - Redis adapter setup uses `redis://${REDIS_HOST}:${REDIS_PORT}` even if env values are missing; it logs failures but leaves realtime local-only.
 - Socket.IO authentication depends on frontend clients passing the current access token in the handshake; missing, invalid, or expired tokens should be rejected.
 - `ChatConversationClient.tsx` is very large and owns messaging, media recording, realtime, and call behavior. Changes there need extra care.
-- There are two call gateway concepts in source: the active call signaling in `MessagesGateway` and the disabled legacy `CallsGateway` under `modules/calls/calls`.
+- Call signaling is centralized in `MessagesGateway`; avoid reintroducing separate unauthenticated call gateways.
 - Avatar uploads are public; keep them image-only and WebP-normalized before writing to `uploads`.
 - Media upload validation depends on both MIME type and extension; encrypted `.babble` uploads are special-cased.
-- User listing/search endpoints include public unauthenticated surfaces. Confirm intended exposure before expanding returned fields.
+- User discovery/search endpoints are authenticated and intentionally return a limited DTO. Keep the public homepage off real user data, and confirm product/privacy requirements before expanding returned fields.
 - Env files exist locally and are ignored; do not print or commit secret values.
 
 ## Recommended Future Workflow

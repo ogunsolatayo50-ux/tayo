@@ -1,67 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { apiUrl } from "@/lib/api";
 
-type User = {
-  id: string;
-  fullName: string;
-  phoneNumber: string;
-  avatarUrl?: string | null;
-  createdAt?: string;
-  updatedAt?: string;
-};
-
-async function readJsonSafely(response: Response) {
-  const text = await response.text();
-  return text ? JSON.parse(text) : null;
-}
+const COMMUNITY_PREVIEW_ITEMS = [
+  "Private chats",
+  "Story sharing",
+  "Voice and video calls",
+  "Media messages",
+  "Group conversations",
+  "Realtime presence",
+];
 
 export default function HomePage() {
   const router = useRouter();
   const { user, isReady } = useAuth();
-
-  const [users, setUsers] = useState<User[]>([]);
-  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
     if (isReady && user) {
       router.push("/chats");
     }
   }, [isReady, user, router]);
-
-  useEffect(() => {
-    async function loadUsersPreview() {
-      try {
-        setIsLoadingUsers(true);
-        setErrorMessage("");
-
-        const response = await fetch(apiUrl("/users"), {
-          method: "GET",
-        });
-
-        const data = (await readJsonSafely(response)) as User[] | null;
-
-        if (!response.ok) {
-          setErrorMessage("Could not load users preview.");
-          return;
-        }
-
-        setUsers(Array.isArray(data) ? data.slice(0, 6) : []);
-      } catch (error) {
-        console.error(error);
-        setErrorMessage("Could not connect to the server.");
-      } finally {
-        setIsLoadingUsers(false);
-      }
-    }
-
-    loadUsersPreview();
-  }, []);
 
   return (
     <main className="min-h-screen bg-[#F8FAFC] px-4 py-8">
@@ -117,41 +78,22 @@ export default function HomePage() {
 
           <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-sm">
             <h3 className="text-lg font-bold text-[#1F2937]">
-              Community preview
+              What you can do
             </h3>
 
-            {isLoadingUsers ? (
-              <p className="mt-4 text-sm text-[#6B7280]">
-                Loading users...
-              </p>
-            ) : null}
-
-            {errorMessage ? (
-              <p className="mt-4 text-sm text-red-600">{errorMessage}</p>
-            ) : null}
-
-            {!isLoadingUsers && !errorMessage && users.length === 0 ? (
-              <p className="mt-4 text-sm text-[#6B7280]">
-                No users available yet.
-              </p>
-            ) : null}
-
             <div className="mt-4 space-y-3">
-              {users.map((u) => (
+              {COMMUNITY_PREVIEW_ITEMS.map((item) => (
                 <div
-                  key={u.id}
+                  key={item}
                   className="flex items-center justify-between rounded-2xl border border-[#E5E7EB] px-4 py-3"
                 >
                   <div>
                     <p className="font-semibold text-[#1F2937]">
-                      {u.fullName}
-                    </p>
-                    <p className="text-xs text-[#6B7280]">
-                      {u.phoneNumber}
+                      {item}
                     </p>
                   </div>
 
-                  <span className="text-xs text-green-600">Available</span>
+                  <span className="text-xs text-green-600">Ready</span>
                 </div>
               ))}
             </div>

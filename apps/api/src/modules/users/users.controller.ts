@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UploadedFile,
   UseGuards,
@@ -113,11 +114,17 @@ export class UsersController {
     return this.usersService.create(createUserDto);
   }
 
+  @UseGuards(AuthGuard('jwt'))
   @Get()
-  async findAll() {
-    return this.usersService.findAll();
+  async findAll(
+    @Query('query') query?: string,
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
+  ) {
+    return this.usersService.findAll({ query, limit, cursor });
   }
 
+  @UseGuards(AuthGuard('jwt'))
   @Get('phone/:phoneNumber')
   async findByPhone(@Param('phoneNumber') phoneNumber: string) {
     return this.usersService.findByPhone(phoneNumber);

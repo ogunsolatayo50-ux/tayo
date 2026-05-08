@@ -3210,7 +3210,6 @@ export default function ChatConversationClient({
     void createCallLogMessage(
       `${getCallTypeLabel(callSession.callType)} call declined`,
     );
-    void updateBackendCallSession(callSession.callId, "reject");
     stopIncomingCallRingtone();
     stopOutgoingCallRingtone();
     emitCallEvent("call:reject", callSession);
@@ -3235,7 +3234,6 @@ export default function ChatConversationClient({
       void createCallLogMessage(`Missed ${callSession.callType} call`);
     }
 
-    void updateBackendCallSession(callSession.callId, "end");
     stopIncomingCallRingtone();
     stopOutgoingCallRingtone();
     emitCallEvent("call:end", callSession);

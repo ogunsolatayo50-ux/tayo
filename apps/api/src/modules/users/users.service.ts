@@ -18,6 +18,28 @@ type PushSubscriptionInput = {
   userAgent?: string;
 };
 
+type FindUsersInput = {
+  query?: string;
+  limit?: string;
+  cursor?: string;
+};
+
+const USER_DISCOVERY_SELECT = {
+  id: true,
+  fullName: true,
+  phoneNumber: true,
+  username: true,
+  bio: true,
+  avatarUrl: true,
+} satisfies Prisma.UserSelect;
+
+type UserDiscoveryResult = Prisma.UserGetPayload<{
+  select: typeof USER_DISCOVERY_SELECT;
+}>;
+
+const DEFAULT_USER_DISCOVERY_LIMIT = 30;
+const MAX_USER_DISCOVERY_LIMIT = 50;
+
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
@@ -33,17 +55,51 @@ export class UsersService {
     });
   }
 
-  async findAll() {
-    return this.prisma.user.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: { settings: true },
+  async findAll(input: FindUsersInput = {}) {
+    const query = input.query?.trim();
+    const requestedLimit = Number(input.limit);
+    const limit =
+      Number.isFinite(requestedLimit) && requestedLimit > 0
+        ? Math.min(Math.floor(requestedLimit), MAX_USER_DISCOVERY_LIMIT)
+        : DEFAULT_USER_DISCOVERY_LIMIT;
+    const where: Prisma.UserWhereInput = query
+      ? {
+          OR: [
+            { fullName: { contains: query, mode: 'insensitive' } },
+            { phoneNumber: { contains: query } },
+            { username: { contains: query, mode: 'insensitive' } },
+          ],
+        }
+      : {};
+
+    const users: UserDiscoveryResult[] = await this.prisma.user.findMany({
+      where,
+      orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+      select: USER_DISCOVERY_SELECT,
+      take: limit + 1,
+      ...(input.cursor
+        ? {
+            cursor: { id: input.cursor },
+            skip: 1,
+          }
+        : {}),
     });
+
+    const hasMore = users.length > limit;
+    const items = hasMore ? users.slice(0, limit) : users;
+    const lastItem = items[items.length - 1];
+
+    return {
+      users: items,
+      nextCursor: hasMore && lastItem ? lastItem.id : null,
+      hasMore,
+    };
   }
 
   async findByPhone(phoneNumber: string) {
     const user = await this.prisma.user.findUnique({
       where: { phoneNumber },
-      include: { settings: true },
+      select: USER_DISCOVERY_SELECT,
     });
 
     if (!user) throw new NotFoundException('User not found.');

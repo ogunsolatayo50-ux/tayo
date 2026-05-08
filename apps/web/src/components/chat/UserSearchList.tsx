@@ -10,7 +10,8 @@ type User = {
   fullName: string;
   phoneNumber: string;
   avatarUrl?: string | null;
-  createdAt: string;
+  username?: string | null;
+  bio?: string | null;
 };
 
 type UsersResponse =

@@ -18,10 +18,22 @@ function createGateway() {
   });
   const rejectSession = jest.fn().mockResolvedValue(undefined);
   const endSession = jest.fn().mockResolvedValue(undefined);
+  const userFindUnique = jest.fn().mockResolvedValue({
+    settings: {
+      lastSeenPrivacy: 'everyone',
+    },
+  });
+  const chatMemberFindMany = jest.fn().mockResolvedValue([]);
   const prisma = {
+    chatMember: {
+      findMany: chatMemberFindMany,
+    },
     pushSubscription: {
       findMany: jest.fn(),
       delete: jest.fn(),
+    },
+    user: {
+      findUnique: userFindUnique,
     },
   } as unknown as PrismaService;
 
@@ -52,10 +64,12 @@ function createGateway() {
     endSession,
     getSignalableSessionForUser,
     gateway,
+    chatMemberFindMany,
     rejectSession,
     roomEmit,
     serverEmit,
     serverTo,
+    userFindUnique,
   };
 }
 
@@ -67,14 +81,15 @@ function authenticateSocket(gateway: MessagesGateway, socket: Socket) {
   authenticate.call(gateway, socket);
 }
 
-function createSocket() {
+function createSocket(socketId = 'socket-1') {
+  const socketEmit = jest.fn();
   const toEmit = jest.fn();
   const socketJoin = jest.fn();
   const socketTo = jest.fn(() => ({
     emit: toEmit,
   }));
   const socket = {
-    id: 'socket-1',
+    id: socketId,
     data: {
       userId: 'user-a',
       fullName: 'Alice',
@@ -85,12 +100,14 @@ function createSocket() {
       headers: {},
       query: {},
     },
+    emit: socketEmit,
     join: socketJoin,
     to: socketTo,
   } as unknown as Socket;
 
   return {
     socket,
+    socketEmit,
     socketJoin,
     socketTo,
     toEmit,
@@ -160,20 +177,123 @@ describe('MessagesGateway', () => {
     expect(socketJoin).toHaveBeenCalledWith('user:user-a');
   });
 
-  it('does not double-count duplicate online events from the same socket', () => {
+  it('does not double-count duplicate online events from the same socket', async () => {
     const { gateway, serverEmit } = createGateway();
     const { socket } = createSocket();
 
-    gateway.handleConnection(socket);
-    gateway.handleUserOnline(socket);
-    gateway.handleDisconnect(socket);
+    await gateway.handleConnection(socket);
+    await gateway.handleUserOnline(socket);
+    await gateway.handleDisconnect(socket);
 
     expect(serverEmit).toHaveBeenCalledTimes(2);
     expect(serverEmit).toHaveBeenNthCalledWith(1, 'presenceUpdate', {
+      userId: 'user-a',
       userName: 'Alice',
       isOnline: true,
     });
     expect(serverEmit).toHaveBeenNthCalledWith(2, 'presenceUpdate', {
+      userId: 'user-a',
+      userName: 'Alice',
+      isOnline: false,
+    });
+  });
+
+  it('emits everyone presence to authenticated sockets with a stable user ID', async () => {
+    const { gateway, serverEmit } = createGateway();
+    const { socket } = createSocket();
+
+    await gateway.handleConnection(socket);
+
+    expect(serverEmit).toHaveBeenCalledWith('presenceUpdate', {
+      userId: 'user-a',
+      userName: 'Alice',
+      isOnline: true,
+    });
+  });
+
+  it('emits contacts-only presence to shared-chat user rooms only', async () => {
+    const {
+      chatMemberFindMany,
+      gateway,
+      roomEmit,
+      serverEmit,
+      serverTo,
+      userFindUnique,
+    } = createGateway();
+    const { socket } = createSocket();
+
+    chatMemberFindMany.mockResolvedValueOnce([
+      {
+        chat: {
+          members: [
+            { userId: 'user-a' },
+            { userId: 'user-b' },
+            { userId: 'user-c' },
+          ],
+        },
+      },
+      {
+        chat: {
+          members: [{ userId: 'user-a' }, { userId: 'user-b' }],
+        },
+      },
+    ]);
+
+    userFindUnique.mockResolvedValueOnce({
+      settings: {
+        lastSeenPrivacy: 'contacts',
+      },
+    });
+
+    await gateway.handleConnection(socket);
+
+    expect(serverEmit).not.toHaveBeenCalled();
+    expect(serverTo).toHaveBeenCalledWith('user:user-b');
+    expect(serverTo).toHaveBeenCalledWith('user:user-c');
+    expect(roomEmit).toHaveBeenCalledTimes(2);
+    expect(roomEmit).toHaveBeenCalledWith('presenceUpdate', {
+      userId: 'user-a',
+      userName: 'Alice',
+      isOnline: true,
+    });
+  });
+
+  it('does not emit presence when lastSeenPrivacy is nobody', async () => {
+    const { gateway, roomEmit, serverEmit, serverTo, userFindUnique } =
+      createGateway();
+    const { socket } = createSocket();
+
+    userFindUnique.mockResolvedValueOnce({
+      settings: {
+        lastSeenPrivacy: 'nobody',
+      },
+    });
+
+    await gateway.handleConnection(socket);
+
+    expect(serverEmit).not.toHaveBeenCalled();
+    expect(serverTo).not.toHaveBeenCalled();
+    expect(roomEmit).not.toHaveBeenCalled();
+  });
+
+  it('emits offline only when the final socket disconnects', async () => {
+    const { gateway, serverEmit } = createGateway();
+    const { socket: firstSocket } = createSocket('socket-1');
+    const { socket: secondSocket } = createSocket('socket-2');
+
+    await gateway.handleConnection(firstSocket);
+    await gateway.handleConnection(secondSocket);
+    await gateway.handleDisconnect(firstSocket);
+    await gateway.handleDisconnect(secondSocket);
+
+    expect(serverEmit).toHaveBeenCalledTimes(2);
+    expect(serverEmit).toHaveBeenNthCalledWith(1, 'presenceUpdate', {
+      userId: 'user-a',
+      userName: 'Alice',
+      isOnline: true,
+    });
+    expect(serverEmit).toHaveBeenNthCalledWith(2, 'presenceUpdate', {
+      userId: 'user-a',
       userName: 'Alice',
       isOnline: false,
     });
@@ -187,6 +307,66 @@ describe('MessagesGateway', () => {
 
     expect(assertUserIsChatMember).toHaveBeenCalledWith('chat-1', 'user-a');
     expect(socketJoin).toHaveBeenCalledWith('chat-1');
+  });
+
+  it('sends a joinChat presence snapshot only for visible chat members', async () => {
+    const { chatMemberFindMany, gateway } = createGateway();
+    const { socket, socketEmit } = createSocket();
+
+    const onlineUserSocketCounts = Reflect.get(
+      gateway,
+      'onlineUserSocketCounts',
+    ) as Map<string, number>;
+    onlineUserSocketCounts.set('user-b', 1);
+    onlineUserSocketCounts.set('user-c', 1);
+
+    chatMemberFindMany.mockResolvedValueOnce([
+      {
+        user: {
+          id: 'user-b',
+          fullName: 'Bob',
+          settings: {
+            lastSeenPrivacy: 'contacts',
+          },
+        },
+      },
+      {
+        user: {
+          id: 'user-c',
+          fullName: 'Cara',
+          settings: {
+            lastSeenPrivacy: 'nobody',
+          },
+        },
+      },
+      {
+        user: {
+          id: 'user-d',
+          fullName: 'Dana',
+          settings: {
+            lastSeenPrivacy: 'everyone',
+          },
+        },
+      },
+    ]);
+
+    await gateway.handleJoinChat(socket, 'chat-1');
+
+    expect(socketEmit).toHaveBeenCalledWith('presenceUpdate', {
+      userId: 'user-b',
+      userName: 'Bob',
+      isOnline: true,
+    });
+    expect(socketEmit).toHaveBeenCalledWith('presenceUpdate', {
+      userId: 'user-d',
+      userName: 'Dana',
+      isOnline: false,
+    });
+    expect(socketEmit).not.toHaveBeenCalledWith('presenceUpdate', {
+      userId: 'user-c',
+      userName: 'Cara',
+      isOnline: true,
+    });
   });
 
   it('derives typing identity from the authenticated socket user', async () => {

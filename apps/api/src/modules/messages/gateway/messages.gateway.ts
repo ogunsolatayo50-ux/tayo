@@ -28,9 +28,12 @@ type TypingPayload = {
 };
 
 type PresencePayload = {
+  userId: string;
   userName: string;
   isOnline: boolean;
 };
+
+type LastSeenPrivacy = 'everyone' | 'contacts' | 'nobody';
 
 type CallSignalPayload = {
   chatId: string;
@@ -63,6 +66,14 @@ type SocketUser = {
   userId: string;
   fullName: string;
   phoneNumber: string;
+};
+
+type PresenceViewerUser = {
+  id: string;
+  fullName: string;
+  settings?: {
+    lastSeenPrivacy?: string | null;
+  } | null;
 };
 
 type CallSessionForSignal = {
@@ -262,7 +273,158 @@ export class MessagesGateway
     return `user:${userId}`;
   }
 
-  private markSocketOnline(client: Socket, user: SocketUser) {
+  private normalizeLastSeenPrivacy(value: string | null | undefined) {
+    if (value === 'everyone' || value === 'nobody') {
+      return value;
+    }
+
+    return 'contacts';
+  }
+
+  private buildPresencePayload(
+    user: Pick<SocketUser, 'userId' | 'fullName'>,
+    isOnline: boolean,
+  ): PresencePayload {
+    return {
+      userId: user.userId,
+      userName: user.fullName,
+      isOnline,
+    };
+  }
+
+  private async getLastSeenPrivacy(userId: string): Promise<LastSeenPrivacy> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        settings: {
+          select: {
+            lastSeenPrivacy: true,
+          },
+        },
+      },
+    });
+
+    return this.normalizeLastSeenPrivacy(user?.settings?.lastSeenPrivacy);
+  }
+
+  private async getSharedChatUserIds(userId: string) {
+    const memberships = await this.prisma.chatMember.findMany({
+      where: {
+        userId,
+      },
+      select: {
+        chat: {
+          select: {
+            members: {
+              select: {
+                userId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const sharedUserIds = new Set<string>();
+
+    memberships.forEach((membership) => {
+      membership.chat.members.forEach((member) => {
+        if (member.userId !== userId) {
+          sharedUserIds.add(member.userId);
+        }
+      });
+    });
+
+    return Array.from(sharedUserIds);
+  }
+
+  private canViewerSeePresence(
+    viewerUserId: string,
+    user: PresenceViewerUser,
+    sharesChat: boolean,
+  ) {
+    if (viewerUserId === user.id) {
+      return true;
+    }
+
+    const privacy = this.normalizeLastSeenPrivacy(
+      user.settings?.lastSeenPrivacy,
+    );
+
+    if (privacy === 'everyone') {
+      return true;
+    }
+
+    if (privacy === 'contacts') {
+      return sharesChat;
+    }
+
+    return false;
+  }
+
+  private async emitPresenceUpdate(user: SocketUser, isOnline: boolean) {
+    const payload = this.buildPresencePayload(user, isOnline);
+    const privacy = await this.getLastSeenPrivacy(user.userId);
+
+    if (privacy === 'nobody') {
+      return;
+    }
+
+    if (privacy === 'everyone') {
+      this.server.emit('presenceUpdate', payload);
+      return;
+    }
+
+    const sharedUserIds = await this.getSharedChatUserIds(user.userId);
+
+    sharedUserIds.forEach((sharedUserId) => {
+      this.server
+        .to(this.getUserRoom(sharedUserId))
+        .emit('presenceUpdate', payload);
+    });
+  }
+
+  private async emitVisibleChatPresenceSnapshot(
+    client: Socket,
+    chatId: string,
+    viewerUserId: string,
+  ) {
+    const members = await this.prisma.chatMember.findMany({
+      where: {
+        chatId,
+        userId: {
+          not: viewerUserId,
+        },
+      },
+      select: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            settings: {
+              select: {
+                lastSeenPrivacy: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    members.forEach((member) => {
+      if (!this.canViewerSeePresence(viewerUserId, member.user, true)) {
+        return;
+      }
+
+      client.emit('presenceUpdate', {
+        userId: member.user.id,
+        userName: member.user.fullName,
+        isOnline: (this.onlineUserSocketCounts.get(member.user.id) ?? 0) > 0,
+      } satisfies PresencePayload);
+    });
+  }
+
+  private async markSocketOnline(client: Socket, user: SocketUser) {
     if (this.onlineSocketIds.has(client.id)) {
       return;
     }
@@ -273,14 +435,11 @@ export class MessagesGateway
     this.onlineUserSocketCounts.set(user.userId, currentCount + 1);
 
     if (currentCount === 0) {
-      this.server.emit('presenceUpdate', {
-        userName: user.fullName,
-        isOnline: true,
-      } satisfies PresencePayload);
+      await this.emitPresenceUpdate(user, true);
     }
   }
 
-  private markSocketOffline(client: Socket, user: SocketUser) {
+  private async markSocketOffline(client: Socket, user: SocketUser) {
     if (!this.onlineSocketIds.has(client.id)) {
       return;
     }
@@ -298,10 +457,7 @@ export class MessagesGateway
     this.onlineUserSocketCounts.delete(user.userId);
 
     if (currentCount > 0) {
-      this.server.emit('presenceUpdate', {
-        userName: user.fullName,
-        isOnline: false,
-      } satisfies PresencePayload);
+      await this.emitPresenceUpdate(user, false);
     }
   }
 
@@ -469,20 +625,20 @@ export class MessagesGateway
     }
   }
 
-  handleConnection(client: Socket) {
+  async handleConnection(client: Socket) {
     const user = this.getSocketUser(client);
 
     client.join(this.getUserRoom(user.userId));
-    this.markSocketOnline(client, user);
+    await this.markSocketOnline(client, user);
 
     console.log(`Client connected: ${client.id}`);
   }
 
-  handleDisconnect(client: Socket) {
+  async handleDisconnect(client: Socket) {
     const user = this.getSocketUserOrNull(client);
 
     if (user) {
-      this.markSocketOffline(client, user);
+      await this.markSocketOffline(client, user);
     }
 
     console.log(`Client disconnected: ${client.id}`);
@@ -494,6 +650,11 @@ export class MessagesGateway
     const joinedChatId = await this.assertChatMember(chatId, user.userId);
 
     client.join(joinedChatId);
+    await this.emitVisibleChatPresenceSnapshot(
+      client,
+      joinedChatId,
+      user.userId,
+    );
   }
 
   @SubscribeMessage('registerUser')
@@ -503,15 +664,15 @@ export class MessagesGateway
   }
 
   @SubscribeMessage('userOnline')
-  handleUserOnline(client: Socket) {
+  async handleUserOnline(client: Socket) {
     const user = this.getSocketUser(client);
-    this.markSocketOnline(client, user);
+    await this.markSocketOnline(client, user);
   }
 
   @SubscribeMessage('userOffline')
-  handleUserOffline(client: Socket) {
+  async handleUserOffline(client: Socket) {
     const user = this.getSocketUser(client);
-    this.markSocketOffline(client, user);
+    await this.markSocketOffline(client, user);
   }
 
   @SubscribeMessage('typingStart')

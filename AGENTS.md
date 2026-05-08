@@ -171,6 +171,7 @@ Primary gateway:
 - Uses the shared `CORS_ORIGINS` allow-list from `apps/api/src/config/cors.config.ts`, matching HTTP CORS defaults for local development.
 - Attempts Redis adapter setup using `REDIS_HOST` and `REDIS_PORT`; failure is logged and the process continues.
 - Handles room joins, user registration, presence, typing, message broadcasts, message receipts/reactions/updates, call signaling, and incoming-call push notifications.
+- Live `presenceUpdate` events include `{ userId, userName, isOnline }` and are filtered by `lastSeenPrivacy`: `everyone` broadcasts to authenticated sockets, `contacts` sends only to users who share a direct or group chat, and `nobody` sends to no other users. There is no persisted historical last-seen timestamp; `lastSeenPrivacy` currently controls live online/offline presence only.
 - `registerUser`, presence, typing, and call signaling must derive identity from `client.data`; do not trust `userId`, `fromUserId`, or `userName` values supplied by socket clients.
 - `joinChat`, typing events, and call signaling must keep using `ChatsService.assertUserIsChatMember` and call-session checks before joining rooms or forwarding signals.
 - Socket call signaling must use `CallsService.getSignalableSessionForUser` before forwarding any `call:*` event. Do not forward signals for terminal or expired sessions, and do not trust client-provided sender identity.

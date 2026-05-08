@@ -229,7 +229,6 @@ export default function AvatarStyleTransformer({
     setActiveTab("create");
     setSourceMode(currentAvatarUrl ? "current" : "upload");
     stopPolling();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentAvatarUrl, isOpen]);
 
   useEffect(() => {
@@ -239,9 +238,7 @@ export default function AvatarStyleTransformer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  useEffect(() => () => stopPolling(), []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!isOpen) return null;
+  useEffect(() => () => stopPolling(), []);
 
   // ─── Polling ───────────────────────────────────────────────────────────────
 
@@ -368,6 +365,8 @@ export default function AvatarStyleTransformer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filePreviewUrl],
   );
+
+  if (!isOpen) return null;
 
   // ─── Generate ──────────────────────────────────────────────────────────────
 

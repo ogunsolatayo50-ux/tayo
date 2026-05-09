@@ -1,1 +1,61 @@
-{"app":{"name":"Babble"},"auth":{"login":"로그인","signup":"회원가입","phone":"전화번호"},"chat":{"title":"채팅","send":"전송","typeMessage":"메시지 입력…"},"common":{"ok":"OK","cancel":"취소","save":"저장","loading":"로딩 중…"}
+{
+  "app": { "name": "Babble", "tagline": "자유롭게 대화하세요" },
+  "auth": {
+    "login": "로그인", "signup": "회원가입", "logout": "로그아웃",
+    "phone": "전화번호", "username": "사용자 이름",
+    "password": "비밀번호", "confirmPassword": "비밀번호 확인",
+    "fullName": "전체 이름", "otp": "인증 코드",
+    "sendOtp": "코드 전송", "verifyOtp": "인증",
+    "loginWith": "전화번호 또는 사용자 이름으로 로그인",
+    "noAccount": "계정이 없으신가요?", "haveAccount": "이미 계정이 있으신가요?",
+    "forgotPassword": "비밀번호를 잊으셨나요?",
+    "biometric": "생체 인식 사용", "orContinueWith": "또는 다음으로 계속"
+  },
+  "chat": {
+    "title": "채팅", "newChat": "새 채팅", "newGroup": "새 그룹",
+    "typeMessage": "메시지 입력…", "send": "전송",
+    "voiceMessage": "눌러서 녹음", "reply": "답장",
+    "forward": "전달", "delete": "삭제", "copy": "복사",
+    "edit": "편집", "save": "저장", "cancel": "취소",
+    "online": "온라인", "offline": "오프라인", "typing": "입력 중…",
+    "noChats": "채팅이 없습니다", "searchChats": "채팅 검색",
+    "background": "채팅 배경"
+  },
+  "content": {
+    "media": "미디어", "files": "파일", "audio": "오디오",
+    "links": "링크", "music": "음악", "voice": "음성",
+    "sharedContent": "공유 콘텐츠", "noContent": "아직 공유된 항목 없음",
+    "search": "콘텐츠 검색…", "download": "다운로드"
+  },
+  "profile": {
+    "title": "프로필", "edit": "프로필 편집", "avatar": "프로필 사진",
+    "avatarArt": "아바타 아트", "status": "상태", "bio": "소개",
+    "phone": "전화", "username": "사용자 이름", "save": "변경사항 저장"
+  },
+  "settings": {
+    "title": "설정", "language": "언어", "theme": "테마",
+    "notifications": "알림", "privacy": "개인정보",
+    "security": "보안", "blockedUsers": "차단된 사용자",
+    "about": "정보", "logout": "로그아웃"
+  },
+  "availability": {
+    "available": "온라인", "busy": "바쁨", "dnd": "방해 금지",
+    "away": "자리 비움", "offline": "오프라인", "inMeeting": "회의 중",
+    "focusing": "집중 중", "setStatus": "상태 설정"
+  },
+  "call": {
+    "audio": "음성 통화", "video": "영상 통화", "conference": "회의",
+    "mute": "음소거", "unmute": "음소거 해제", "camera": "카메라",
+    "screenShare": "화면 공유", "record": "녹화",
+    "leave": "통화 나가기", "end": "통화 종료",
+    "quality": "품질", "layout": "레이아웃"
+  },
+  "common": {
+    "ok": "확인", "cancel": "취소", "save": "저장", "delete": "삭제",
+    "edit": "편집", "close": "닫기", "back": "뒤로", "next": "다음",
+    "loading": "로딩 중…", "error": "오류가 발생했습니다",
+    "retry": "다시 시도", "search": "검색", "filter": "필터",
+    "all": "전체", "today": "오늘", "yesterday": "어제",
+    "thisWeek": "이번 주", "older": "이전"
+  }
+}

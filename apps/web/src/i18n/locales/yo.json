@@ -1,1 +1,61 @@
-{"app":{"name":"Babble"},"auth":{"login":"Wọle","signup":"Forukọsilẹ","phone":"Nọmba fóònù"},"chat":{"title":"Ìjíròrò","send":"Rán","typeMessage":"Kọ ọrọ…"},"common":{"ok":"OK","cancel":"Fagilé","save":"Pamọ́","loading":"Ń gba…"}
+{
+  "app": { "name": "Babble", "tagline": "Sọ̀rọ̀ larọ̀wọ̀tọ̀" },
+  "auth": {
+    "login": "Wọle", "signup": "Forukọsilẹ", "logout": "Jáde",
+    "phone": "Nọmba fóònù", "username": "Orúkọ olùmúlò",
+    "password": "Ọ̀rọ̀ àṣírí", "confirmPassword": "Jẹ́rìísí ọ̀rọ̀ àṣírí",
+    "fullName": "Orúkọ kíkún", "otp": "Kóòdù ìmúdájú",
+    "sendOtp": "Rán kóòdù", "verifyOtp": "Jẹ́rìísí",
+    "loginWith": "Wọle pẹ̀lú fóònù tàbí orúkọ olùmúlò",
+    "noAccount": "Kò sí àkáǹtì?", "haveAccount": "Ó ti ní àkáǹtì?",
+    "forgotPassword": "Gbàgbé ọ̀rọ̀ àṣírí?",
+    "biometric": "Lò biometriki", "orContinueWith": "Tàbí tẹ̀síwájú pẹ̀lú"
+  },
+  "chat": {
+    "title": "Ìjíròrò", "newChat": "Ìjíròrò tuntun", "newGroup": "Ẹgbẹ́ tuntun",
+    "typeMessage": "Kọ ọ̀rọ̀…", "send": "Rán",
+    "voiceMessage": "Dì mú láti gbàtì", "reply": "Dáhùn",
+    "forward": "Rán sí", "delete": "Parẹ́", "copy": "Daakọ",
+    "edit": "Àtúnṣe", "save": "Pamọ́", "cancel": "Fagilé",
+    "online": "Lórí ayélujára", "offline": "Ní abẹ ayélujára", "typing": "ń kọ…",
+    "noChats": "Kò sí ìjíròrò", "searchChats": "Wá ìjíròrò",
+    "background": "Ẹ̀yìn ìjíròrò"
+  },
+  "content": {
+    "media": "Mídíà", "files": "Àwọn fáìlì", "audio": "Gbólóhùn",
+    "links": "Àwọn ọ̀nà", "music": "Orin", "voice": "Ohùn",
+    "sharedContent": "Ohun tí a pín", "noContent": "Kò sí ohun tí a pín",
+    "search": "Wá ìdáráyá…", "download": "Gba"
+  },
+  "profile": {
+    "title": "Ìsọmọ", "edit": "Àtúnṣe ìsọmọ", "avatar": "Àwòrán ìsọmọ",
+    "avatarArt": "Iṣẹ́ ọnà avatar", "status": "Ipò", "bio": "Bio",
+    "phone": "Fóònù", "username": "Orúkọ olùmúlò", "save": "Pamọ́ àwọn ìyípadà"
+  },
+  "settings": {
+    "title": "Àwọn ìpinnu", "language": "Èdè", "theme": "Àpẹẹrẹ",
+    "notifications": "Ìkìlọ̀", "privacy": "Àṣírí",
+    "security": "Ààbò", "blockedUsers": "Àwọn olùmúlò tí a dè",
+    "about": "Nípa", "logout": "Jáde"
+  },
+  "availability": {
+    "available": "Wà níbẹ̀", "busy": "Ní ìpọ́njú", "dnd": "Má dáa ru",
+    "away": "Lọ", "offline": "Ní abẹ ayélujára", "inMeeting": "Nínú ìpàdé",
+    "focusing": "Ń fọkànsí", "setStatus": "Ṣètò ipò"
+  },
+  "call": {
+    "audio": "Ìpè ohùn", "video": "Ìpè fídíò", "conference": "Ìpàdé",
+    "mute": "Dakẹ", "unmute": "Sọ̀rọ̀", "camera": "Fọ́tò",
+    "screenShare": "Pínkiri ojú-iwe", "record": "Gbàtì",
+    "leave": "Jáde nínú ìpè", "end": "Parí ìpè",
+    "quality": "Ìdára", "layout": "Ètò"
+  },
+  "common": {
+    "ok": "O dára", "cancel": "Fagilé", "save": "Pamọ́", "delete": "Parẹ́",
+    "edit": "Àtúnṣe", "close": "Pa", "back": "Padà", "next": "Tẹ̀síwájú",
+    "loading": "Ń gba…", "error": "Àṣìṣe kan wà",
+    "retry": "Gbìyànjú lẹ́ẹ̀kan sí", "search": "Wá", "filter": "Ṣàyẹ̀wò",
+    "all": "Gbogbo", "today": "Òní", "yesterday": "Àná",
+    "thisWeek": "Ọ̀sẹ̀ yìí", "older": "Àwọn ti ó ti pẹ́"
+  }
+}

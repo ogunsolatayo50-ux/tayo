@@ -1,1 +1,61 @@
-{"app":{"name":"Babble"},"auth":{"login":"लॉग इन","signup":"साइन अप","phone":"फ़ोन नंबर"},"chat":{"title":"चैट","send":"भेजें","typeMessage":"संदेश लिखें…"},"common":{"ok":"OK","cancel":"रद्द करें","save":"सहेजें","loading":"लोड हो रहा है…"}
+{
+  "app": { "name": "Babble", "tagline": "स्वतंत्र रूप से बात करें" },
+  "auth": {
+    "login": "लॉग इन", "signup": "साइन अप", "logout": "लॉग आउट",
+    "phone": "फ़ोन नंबर", "username": "उपयोगकर्ता नाम",
+    "password": "पासवर्ड", "confirmPassword": "पासवर्ड की पुष्टि करें",
+    "fullName": "पूरा नाम", "otp": "सत्यापन कोड",
+    "sendOtp": "कोड भेजें", "verifyOtp": "सत्यापित करें",
+    "loginWith": "फ़ोन या उपयोगकर्ता नाम से लॉग इन करें",
+    "noAccount": "खाता नहीं है?", "haveAccount": "पहले से खाता है?",
+    "forgotPassword": "पासवर्ड भूल गए?",
+    "biometric": "बायोमेट्रिक्स का उपयोग करें", "orContinueWith": "या इसके साथ जारी रखें"
+  },
+  "chat": {
+    "title": "चैट", "newChat": "नई चैट", "newGroup": "नया ग्रुप",
+    "typeMessage": "संदेश लिखें…", "send": "भेजें",
+    "voiceMessage": "रिकॉर्ड करने के लिए दबाएँ", "reply": "जवाब दें",
+    "forward": "आगे भेजें", "delete": "हटाएँ", "copy": "कॉपी करें",
+    "edit": "संपादित करें", "save": "सहेजें", "cancel": "रद्द करें",
+    "online": "ऑनलाइन", "offline": "ऑफलाइन", "typing": "टाइप कर रहा है…",
+    "noChats": "अभी कोई चैट नहीं", "searchChats": "चैट खोजें",
+    "background": "चैट पृष्ठभूमि"
+  },
+  "content": {
+    "media": "मीडिया", "files": "फ़ाइलें", "audio": "ऑडियो",
+    "links": "लिंक", "music": "संगीत", "voice": "आवाज़",
+    "sharedContent": "साझा सामग्री", "noContent": "अभी कुछ साझा नहीं किया",
+    "search": "सामग्री खोजें…", "download": "डाउनलोड करें"
+  },
+  "profile": {
+    "title": "प्रोफ़ाइल", "edit": "प्रोफ़ाइल संपादित करें", "avatar": "प्रोफ़ाइल फ़ोटो",
+    "avatarArt": "अवतार कला", "status": "स्थिति", "bio": "बायो",
+    "phone": "फ़ोन", "username": "उपयोगकर्ता नाम", "save": "परिवर्तन सहेजें"
+  },
+  "settings": {
+    "title": "सेटिंग्स", "language": "भाषा", "theme": "थीम",
+    "notifications": "सूचनाएँ", "privacy": "गोपनीयता",
+    "security": "सुरक्षा", "blockedUsers": "अवरुद्ध उपयोगकर्ता",
+    "about": "के बारे में", "logout": "लॉग आउट"
+  },
+  "availability": {
+    "available": "उपलब्ध", "busy": "व्यस्त", "dnd": "परेशान न करें",
+    "away": "अनुपस्थित", "offline": "ऑफलाइन", "inMeeting": "मीटिंग में",
+    "focusing": "फ़ोकस कर रहा है", "setStatus": "स्थिति सेट करें"
+  },
+  "call": {
+    "audio": "ऑडियो कॉल", "video": "वीडियो कॉल", "conference": "कॉन्फ़्रेंस",
+    "mute": "म्यूट", "unmute": "अनम्यूट", "camera": "कैमरा",
+    "screenShare": "स्क्रीन साझा करें", "record": "रिकॉर्ड",
+    "leave": "कॉल छोड़ें", "end": "कॉल समाप्त करें",
+    "quality": "गुणवत्ता", "layout": "लेआउट"
+  },
+  "common": {
+    "ok": "OK", "cancel": "रद्द करें", "save": "सहेजें", "delete": "हटाएँ",
+    "edit": "संपादित करें", "close": "बंद करें", "back": "वापस", "next": "अगला",
+    "loading": "लोड हो रहा है…", "error": "कुछ गलत हो गया",
+    "retry": "पुनः प्रयास करें", "search": "खोजें", "filter": "फ़िल्टर",
+    "all": "सभी", "today": "आज", "yesterday": "कल",
+    "thisWeek": "इस सप्ताह", "older": "पुराना"
+  }
+}

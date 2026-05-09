@@ -1,1 +1,61 @@
-{"app":{"name":"Babble"},"auth":{"login":"Giriş Yap","signup":"Kayıt Ol","phone":"Telefon numarası"},"chat":{"title":"Sohbet","send":"Gönder","typeMessage":"Mesaj yaz…"},"common":{"ok":"OK","cancel":"İptal","save":"Kaydet","loading":"Yükleniyor…"}
+{
+  "app": { "name": "Babble", "tagline": "Özgürce konuş" },
+  "auth": {
+    "login": "Giriş Yap", "signup": "Kayıt Ol", "logout": "Çıkış Yap",
+    "phone": "Telefon numarası", "username": "Kullanıcı adı",
+    "password": "Şifre", "confirmPassword": "Şifreyi onayla",
+    "fullName": "Tam ad", "otp": "Doğrulama kodu",
+    "sendOtp": "Kod gönder", "verifyOtp": "Doğrula",
+    "loginWith": "Telefon veya kullanıcı adıyla giriş yap",
+    "noAccount": "Hesabın yok mu?", "haveAccount": "Zaten hesabın var mı?",
+    "forgotPassword": "Şifreni mi unuttun?",
+    "biometric": "Biyometri kullan", "orContinueWith": "Veya şununla devam et"
+  },
+  "chat": {
+    "title": "Sohbet", "newChat": "Yeni sohbet", "newGroup": "Yeni grup",
+    "typeMessage": "Mesaj yaz…", "send": "Gönder",
+    "voiceMessage": "Kayıt için basılı tut", "reply": "Yanıtla",
+    "forward": "İlet", "delete": "Sil", "copy": "Kopyala",
+    "edit": "Düzenle", "save": "Kaydet", "cancel": "İptal",
+    "online": "Çevrimiçi", "offline": "Çevrimdışı", "typing": "yazıyor…",
+    "noChats": "Henüz sohbet yok", "searchChats": "Sohbet ara",
+    "background": "Sohbet arka planı"
+  },
+  "content": {
+    "media": "Medya", "files": "Dosyalar", "audio": "Ses",
+    "links": "Bağlantılar", "music": "Müzik", "voice": "Ses",
+    "sharedContent": "Paylaşılan İçerik", "noContent": "Henüz paylaşım yok",
+    "search": "İçerik ara…", "download": "İndir"
+  },
+  "profile": {
+    "title": "Profil", "edit": "Profili düzenle", "avatar": "Profil fotoğrafı",
+    "avatarArt": "Avatar sanatı", "status": "Durum", "bio": "Bio",
+    "phone": "Telefon", "username": "Kullanıcı adı", "save": "Değişiklikleri kaydet"
+  },
+  "settings": {
+    "title": "Ayarlar", "language": "Dil", "theme": "Tema",
+    "notifications": "Bildirimler", "privacy": "Gizlilik",
+    "security": "Güvenlik", "blockedUsers": "Engellenen kullanıcılar",
+    "about": "Hakkında", "logout": "Çıkış Yap"
+  },
+  "availability": {
+    "available": "Müsait", "busy": "Meşgul", "dnd": "Rahatsız Etme",
+    "away": "Uzakta", "offline": "Çevrimdışı", "inMeeting": "Toplantıda",
+    "focusing": "Odaklanıyor", "setStatus": "Durum ayarla"
+  },
+  "call": {
+    "audio": "Sesli arama", "video": "Görüntülü arama", "conference": "Konferans",
+    "mute": "Sesi kapat", "unmute": "Sesi aç", "camera": "Kamera",
+    "screenShare": "Ekran paylaş", "record": "Kaydet",
+    "leave": "Aramayı bırak", "end": "Aramayı bitir",
+    "quality": "Kalite", "layout": "Düzen"
+  },
+  "common": {
+    "ok": "Tamam", "cancel": "İptal", "save": "Kaydet", "delete": "Sil",
+    "edit": "Düzenle", "close": "Kapat", "back": "Geri", "next": "İleri",
+    "loading": "Yükleniyor…", "error": "Bir şeyler ters gitti",
+    "retry": "Tekrar dene", "search": "Ara", "filter": "Filtrele",
+    "all": "Tümü", "today": "Bugün", "yesterday": "Dün",
+    "thisWeek": "Bu hafta", "older": "Daha eski"
+  }
+}

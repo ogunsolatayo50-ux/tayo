@@ -1,1 +1,61 @@
-{"app":{"name":"Babble"},"auth":{"login":"Masuk","signup":"Daftar","phone":"Nomor telepon"},"chat":{"title":"Chat","send":"Kirim","typeMessage":"Ketik pesan…"},"common":{"ok":"OK","cancel":"Batal","save":"Simpan","loading":"Memuat…"}
+{
+  "app": { "name": "Babble", "tagline": "Bicara bebas" },
+  "auth": {
+    "login": "Masuk", "signup": "Daftar", "logout": "Keluar",
+    "phone": "Nomor telepon", "username": "Nama pengguna",
+    "password": "Kata sandi", "confirmPassword": "Konfirmasi kata sandi",
+    "fullName": "Nama lengkap", "otp": "Kode verifikasi",
+    "sendOtp": "Kirim kode", "verifyOtp": "Verifikasi",
+    "loginWith": "Masuk dengan nomor telepon atau nama pengguna",
+    "noAccount": "Belum punya akun?", "haveAccount": "Sudah punya akun?",
+    "forgotPassword": "Lupa kata sandi?",
+    "biometric": "Gunakan biometrik", "orContinueWith": "Atau lanjutkan dengan"
+  },
+  "chat": {
+    "title": "Obrolan", "newChat": "Obrolan baru", "newGroup": "Grup baru",
+    "typeMessage": "Ketik pesan…", "send": "Kirim",
+    "voiceMessage": "Tahan untuk merekam", "reply": "Balas",
+    "forward": "Teruskan", "delete": "Hapus", "copy": "Salin",
+    "edit": "Edit", "save": "Simpan", "cancel": "Batal",
+    "online": "Online", "offline": "Offline", "typing": "sedang mengetik…",
+    "noChats": "Belum ada obrolan", "searchChats": "Cari obrolan",
+    "background": "Latar belakang obrolan"
+  },
+  "content": {
+    "media": "Media", "files": "File", "audio": "Audio",
+    "links": "Tautan", "music": "Musik", "voice": "Suara",
+    "sharedContent": "Konten bersama", "noContent": "Belum ada yang dibagikan",
+    "search": "Cari konten…", "download": "Unduh"
+  },
+  "profile": {
+    "title": "Profil", "edit": "Edit profil", "avatar": "Foto profil",
+    "avatarArt": "Seni avatar", "status": "Status", "bio": "Bio",
+    "phone": "Telepon", "username": "Nama pengguna", "save": "Simpan perubahan"
+  },
+  "settings": {
+    "title": "Pengaturan", "language": "Bahasa", "theme": "Tema",
+    "notifications": "Notifikasi", "privacy": "Privasi",
+    "security": "Keamanan", "blockedUsers": "Pengguna diblokir",
+    "about": "Tentang", "logout": "Keluar"
+  },
+  "availability": {
+    "available": "Tersedia", "busy": "Sibuk", "dnd": "Jangan Ganggu",
+    "away": "Tidak Ada", "offline": "Offline", "inMeeting": "Dalam Rapat",
+    "focusing": "Fokus", "setStatus": "Atur status"
+  },
+  "call": {
+    "audio": "Panggilan suara", "video": "Panggilan video", "conference": "Konferensi",
+    "mute": "Bisukan", "unmute": "Aktifkan suara", "camera": "Kamera",
+    "screenShare": "Bagikan layar", "record": "Rekam",
+    "leave": "Tinggalkan panggilan", "end": "Akhiri panggilan",
+    "quality": "Kualitas", "layout": "Tata letak"
+  },
+  "common": {
+    "ok": "OK", "cancel": "Batal", "save": "Simpan", "delete": "Hapus",
+    "edit": "Edit", "close": "Tutup", "back": "Kembali", "next": "Lanjut",
+    "loading": "Memuat…", "error": "Terjadi kesalahan",
+    "retry": "Coba lagi", "search": "Cari", "filter": "Filter",
+    "all": "Semua", "today": "Hari ini", "yesterday": "Kemarin",
+    "thisWeek": "Minggu ini", "older": "Lebih lama"
+  }
+}

@@ -1,1 +1,61 @@
-{"app":{"name":"Babble"},"auth":{"login":"Accedi","signup":"Registrati","phone":"Numero di telefono"},"chat":{"title":"Chat","send":"Invia","typeMessage":"Scrivi un messaggio…"},"common":{"ok":"OK","cancel":"Annulla","save":"Salva","loading":"Caricamento…"}
+{
+  "app": { "name": "Babble", "tagline": "Parla liberamente" },
+  "auth": {
+    "login": "Accedi", "signup": "Registrati", "logout": "Esci",
+    "phone": "Numero di telefono", "username": "Nome utente",
+    "password": "Password", "confirmPassword": "Conferma password",
+    "fullName": "Nome completo", "otp": "Codice di verifica",
+    "sendOtp": "Invia codice", "verifyOtp": "Verifica",
+    "loginWith": "Accedi con telefono o nome utente",
+    "noAccount": "Non hai un account?", "haveAccount": "Hai già un account?",
+    "forgotPassword": "Password dimenticata?",
+    "biometric": "Usa biometria", "orContinueWith": "O continua con"
+  },
+  "chat": {
+    "title": "Chat", "newChat": "Nuova chat", "newGroup": "Nuovo gruppo",
+    "typeMessage": "Scrivi un messaggio…", "send": "Invia",
+    "voiceMessage": "Tieni premuto per registrare", "reply": "Rispondi",
+    "forward": "Inoltra", "delete": "Elimina", "copy": "Copia",
+    "edit": "Modifica", "save": "Salva", "cancel": "Annulla",
+    "online": "Online", "offline": "Offline", "typing": "sta scrivendo…",
+    "noChats": "Nessuna chat ancora", "searchChats": "Cerca chat",
+    "background": "Sfondo chat"
+  },
+  "content": {
+    "media": "Media", "files": "File", "audio": "Audio",
+    "links": "Link", "music": "Musica", "voice": "Voce",
+    "sharedContent": "Contenuto condiviso", "noContent": "Niente condiviso ancora",
+    "search": "Cerca contenuto…", "download": "Scarica"
+  },
+  "profile": {
+    "title": "Profilo", "edit": "Modifica profilo", "avatar": "Foto profilo",
+    "avatarArt": "Arte avatar", "status": "Stato", "bio": "Bio",
+    "phone": "Telefono", "username": "Nome utente", "save": "Salva modifiche"
+  },
+  "settings": {
+    "title": "Impostazioni", "language": "Lingua", "theme": "Tema",
+    "notifications": "Notifiche", "privacy": "Privacy",
+    "security": "Sicurezza", "blockedUsers": "Utenti bloccati",
+    "about": "Informazioni", "logout": "Esci"
+  },
+  "availability": {
+    "available": "Disponibile", "busy": "Occupato", "dnd": "Non disturbare",
+    "away": "Assente", "offline": "Offline", "inMeeting": "In riunione",
+    "focusing": "Concentrato", "setStatus": "Imposta stato"
+  },
+  "call": {
+    "audio": "Chiamata audio", "video": "Videochiamata", "conference": "Conferenza",
+    "mute": "Silenzia", "unmute": "Attiva audio", "camera": "Fotocamera",
+    "screenShare": "Condividi schermo", "record": "Registra",
+    "leave": "Abbandona chiamata", "end": "Termina chiamata",
+    "quality": "Qualità", "layout": "Layout"
+  },
+  "common": {
+    "ok": "OK", "cancel": "Annulla", "save": "Salva", "delete": "Elimina",
+    "edit": "Modifica", "close": "Chiudi", "back": "Indietro", "next": "Avanti",
+    "loading": "Caricamento…", "error": "Qualcosa è andato storto",
+    "retry": "Riprova", "search": "Cerca", "filter": "Filtra",
+    "all": "Tutti", "today": "Oggi", "yesterday": "Ieri",
+    "thisWeek": "Questa settimana", "older": "Più vecchi"
+  }
+}

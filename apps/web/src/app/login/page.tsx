@@ -68,7 +68,7 @@ function LoginPageContent() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          phoneNumber: normalizedPhone,
+          identifier: normalizedPhone,
         }),
       });
 

@@ -17,7 +17,12 @@
       "Bash(Select-Object -ExpandProperty FullName)",
       "Allow to auto solve errors",
       "Allow to search for bugs and debug in all babble project files",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(npm test *)",
+      "Bash(npx jest *)",
+      "Bash(node -e ' *)",
+      "Bash(npx ts-node -e ' *)"
     ]
   }
 }

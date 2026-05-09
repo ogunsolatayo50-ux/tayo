@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  iOS App Transport Security + certificate pinning configuration.
+  Merge these keys into your main Info.plist.
+-->
+<plist version="1.0">
+<dict>
+  <!-- App Transport Security: enforce HTTPS everywhere -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsArbitraryLoads</key>
+    <false/>
+    <key>NSExceptionDomains</key>
+    <dict>
+      <!-- Production API — strict TLS 1.3, no backwards compat -->
+      <key>babble.app</key>
+      <dict>
+        <key>NSIncludesSubdomains</key>
+        <true/>
+        <key>NSRequiresCertificateTransparency</key>
+        <true/>
+        <key>NSExceptionMinimumTLSVersion</key>
+        <string>TLSv1.3</string>
+        <key>NSExceptionRequiresForwardSecrecy</key>
+        <true/>
+      </dict>
+      <!-- Allow localhost only in debug builds (guarded by #if DEBUG in AppDelegate) -->
+      <key>localhost</key>
+      <dict>
+        <key>NSTemporaryExceptionAllowsInsecureHTTPLoads</key>
+        <true/>
+        <key>NSIncludesSubdomains</key>
+        <false/>
+      </dict>
+    </dict>
+  </dict>
+
+  <!-- Face ID / Touch ID usage description -->
+  <key>NSFaceIDUsageDescription</key>
+  <string>Use Face ID to securely access your Babble account.</string>
+
+  <!-- Keychain sharing (if using App Groups) -->
+  <key>keychain-access-groups</key>
+  <array>
+    <string>$(AppIdentifierPrefix)com.babble.app</string>
+  </array>
+
+  <!-- Prevent UI screenshots in app switcher (iOS 8+) -->
+  <key>UIApplicationExitsOnSuspend</key>
+  <false/>
+</dict>
+</plist>

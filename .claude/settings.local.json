@@ -1,11 +1,22 @@
 {
   "permissions": {
     "allow": [
-      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\" -Force)",
-      "Bash(Select-Object Name, FullName)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\" -Depth 1 | Where-Object { $_.PSIsContainer -eq $false } | Select-Object Name)",
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\" -Depth 1 | Where-Object { $_.PSIsContainer -eq $true } | Select-Object Name)",
+      "PowerShell(Split-Path *)",
+      "PowerShell([System.IO.Directory]::GetDirectories\\(\"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\\\\apps\\\\web\\\\src\\\\app\"\\) | Split-Path -Leaf | Sort-Object)",
+      "PowerShell([System.IO.Directory]::GetDirectories\\(\"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\\\\apps\\\\api\\\\src\\\\modules\"\\) | Split-Path -Leaf | Sort-Object)",
+      "PowerShell([System.IO.Directory]::GetDirectories\\(\"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\\\\apps\\\\web\\\\src\\\\components\"\\) | Split-Path -Leaf | Sort-Object)",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\\\\apps\\\\api\" -Force)",
+      "Bash(Select-Object Name)",
       "Bash(npx tsc *)",
+      "Bash(npm install *)",
       "Bash(npx prisma *)",
-      "Bash(echo \"Exit: $?\")"
+      "Bash(DATABASE_URL=\"postgresql://babble:babble@localhost:5433/babble\" npx prisma generate)",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\\\\apps\\\\web\\\\src\" -Recurse -Directory)",
+      "Bash(Select-Object -ExpandProperty FullName)",
+      "Allow to auto solve errors",
+      "Allow to search for bugs and debug in all babble project files"
     ]
   }
 }

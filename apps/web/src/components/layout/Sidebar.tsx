@@ -1,45 +1,61 @@
+"use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { MessageSquare, Settings, User, Users, BookOpen, Phone } from "lucide-react";
+import { cn } from "@/lib/utils";
+import FloatingBar from "./FloatingBar";
 
-const navItems = [
-  { label: "Dashboard", href: "/dashboard" },
-  { label: "Chats", href: "/chats" },
-  { label: "Stories", href: "#" },
-  { label: "Settings", href: "#" },
+const NAV_ITEMS = [
+  { href: "/chats",     icon: MessageSquare, label: "Chats"    },
+  { href: "/contacts",  icon: Users,         label: "Contacts" },
+  { href: "/calls",     icon: Phone,         label: "Calls"    },
+  { href: "/stories",   icon: BookOpen,      label: "Stories"  },
+  { href: "/profile",   icon: User,          label: "Profile"  },
 ];
 
 export default function Sidebar() {
+  const pathname = usePathname();
+
   return (
-    <aside className="hidden w-72 border-r border-[#E5E7EB] bg-white lg:flex lg:flex-col">
-      <div className="border-b border-[#E5E7EB] px-6 py-6">
-        <div className="inline-flex items-center rounded-full bg-[#EFFFFD] px-4 py-2 text-sm font-semibold text-[#2A9FD6]">
-          Babble
-        </div>
-        <h1 className="mt-4 text-2xl font-bold text-[#1F2937]">Your space</h1>
-        <p className="mt-2 text-sm text-[#6B7280]">
-          Calm conversations, expressive messaging.
-        </p>
+    <FloatingBar
+      position="side"
+      className="flex h-[calc(100vh-2rem)] w-[72px] flex-col items-center gap-1 px-2 py-4 my-4 ml-4"
+    >
+      {/* Logo */}
+      <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-[#2A9FD6]">
+        <span className="text-lg font-black text-white">B</span>
       </div>
 
-      <nav className="flex-1 space-y-2 px-4 py-6">
-        {navItems.map((item) => (
-          <Link
-            key={item.label}
-            href={item.href}
-            className="block rounded-2xl px-4 py-3 text-sm font-medium text-[#374151] transition hover:bg-[#F0FDFA] hover:text-[#2A9FD6]"
-          >
-            {item.label}
-          </Link>
-        ))}
+      {/* Nav */}
+      <nav className="flex flex-1 flex-col gap-1">
+        {NAV_ITEMS.map(({ href, icon: Icon, label }) => {
+          const active = pathname?.startsWith(href);
+          return (
+            <Link key={href} href={href} title={label}>
+              <div className={cn(
+                "flex h-11 w-11 items-center justify-center rounded-xl transition-all",
+                active
+                  ? "bg-[#EFF9FF] text-[#2A9FD6]"
+                  : "text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#374151]"
+              )}>
+                <Icon size={20} />
+              </div>
+            </Link>
+          );
+        })}
       </nav>
 
-      <div className="border-t border-[#E5E7EB] px-6 py-5">
-        <div className="rounded-2xl bg-[#F9FAFB] p-4">
-          <p className="text-sm font-semibold text-[#1F2937]">Babble Theme</p>
-          <p className="mt-1 text-xs text-[#6B7280]">
-            Tiffany, cerulean, grey, and white.
-          </p>
+      {/* Settings at bottom */}
+      <Link href="/settings" title="Settings">
+        <div className={cn(
+          "flex h-11 w-11 items-center justify-center rounded-xl transition-all",
+          pathname?.startsWith("/settings")
+            ? "bg-[#EFF9FF] text-[#2A9FD6]"
+            : "text-[#9CA3AF] hover:bg-[#F3F4F6] hover:text-[#374151]"
+        )}>
+          <Settings size={20} />
         </div>
-      </div>
-    </aside>
+      </Link>
+    </FloatingBar>
   );
 }

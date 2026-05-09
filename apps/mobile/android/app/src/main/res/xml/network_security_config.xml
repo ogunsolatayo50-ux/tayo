@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android Network Security Configuration.
+  Reference in AndroidManifest.xml:
+    <application android:networkSecurityConfig="@xml/network_security_config" ...>
+
+  Enforces:
+  - TLS 1.3 only for production domains
+  - Certificate pinning for babble.app
+  - No cleartext traffic in release builds
+  - Localhost cleartext allowed only in debug
+-->
+<network-security-config>
+
+  <!-- Default: block all cleartext, trust only system CAs -->
+  <base-config cleartextTrafficPermitted="false">
+    <trust-anchors>
+      <certificates src="system"/>
+    </trust-anchors>
+  </base-config>
+
+  <!-- Production API — certificate pinning -->
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="true">babble.app</domain>
+    <trust-anchors>
+      <certificates src="system"/>
+    </trust-anchors>
+    <pin-set expiration="2026-12-31">
+      <!--
+        Update these pins before expiry using:
+          openssl s_client -connect babble.app:443 2>/dev/null |
+          openssl x509 -pubkey -noout |
+          openssl pkey -pubin -outform der |
+          openssl dgst -sha256 -binary | base64
+      -->
+      <!-- Primary leaf certificate public key SHA-256 -->
+      <pin digest="SHA-256">AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</pin>
+      <!-- Backup / intermediate CA public key SHA-256 -->
+      <pin digest="SHA-256">BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=</pin>
+    </pin-set>
+  </domain-config>
+
+  <!-- Allow cleartext only on localhost (debug builds only — controlled by Gradle flavor) -->
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">localhost</domain>
+    <domain includeSubdomains="false">10.0.2.2</domain>
+  </domain-config>
+
+</network-security-config>

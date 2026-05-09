@@ -52,6 +52,18 @@ export class AuthService {
     return { accessToken, refreshToken: rawRefresh };
   }
 
+  // ─── Safe public user shape (never expose hashes or key material) ─────────
+  private safeUser(user: Record<string, unknown>) {
+    const {
+      passwordHash: _ph, totpSecret: _ts,
+      encryptedPrivateIdentityKeyBackup: _epk,
+      identityKeyBackupSalt: _iks, identityKeyBackupKdf: _ikk,
+      failedLoginAttempts: _fla, lockedUntil: _lu,
+      ...safe
+    } = user;
+    return safe;
+  }
+
   // ─── Signup ─────────────────────────────────────────────────────────────
   async signup(dto: {
     fullName: string;
@@ -89,7 +101,8 @@ export class AuthService {
     await this.audit.log(user.id, 'auth.signup', {
       phoneNumber: dto.phoneNumber,
     });
-    return this.generateTokens(user.id, user.phoneNumber, user.fullName);
+    const tokens = await this.generateTokens(user.id, user.phoneNumber, user.fullName);
+    return { ...tokens, user: this.safeUser(user as unknown as Record<string, unknown>) };
   }
 
   // ─── Login with phone or username ───────────────────────────────────────
@@ -168,7 +181,7 @@ export class AuthService {
       user.phoneNumber,
       user.fullName,
     );
-    return { ...tokens, user };
+    return { ...tokens, user: this.safeUser(user as unknown as Record<string, unknown>) };
   }
 
   // ─── Refresh Token Rotation ──────────────────────────────────────────────

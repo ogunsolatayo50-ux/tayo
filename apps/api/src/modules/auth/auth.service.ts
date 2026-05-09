@@ -27,7 +27,11 @@ export class AuthService {
   ) {}
 
   // ─── Token Helpers ──────────────────────────────────────────────────────
-  private async generateTokens(userId: string, phoneNumber: string, fullName: string) {
+  private async generateTokens(
+    userId: string,
+    phoneNumber: string,
+    fullName: string,
+  ) {
     const [accessToken, rawRefresh] = await Promise.all([
       this.jwtService.signAsync(
         { sub: userId, phoneNumber, fullName },
@@ -63,7 +67,8 @@ export class AuthService {
         : Promise.resolve(null),
     ]);
 
-    if (existingPhone) throw new ConflictException('Phone number already registered');
+    if (existingPhone)
+      throw new ConflictException('Phone number already registered');
     if (existingUsername) throw new ConflictException('Username already taken');
 
     const passwordHash = dto.password
@@ -81,13 +86,16 @@ export class AuthService {
       include: { settings: true },
     });
 
-    await this.audit.log(user.id, 'auth.signup', { phoneNumber: dto.phoneNumber });
+    await this.audit.log(user.id, 'auth.signup', {
+      phoneNumber: dto.phoneNumber,
+    });
     return this.generateTokens(user.id, user.phoneNumber, user.fullName);
   }
 
   // ─── Login with phone or username ───────────────────────────────────────
   async login(identifier: string, password?: string) {
-    const isUsername = identifier.startsWith('@') || !identifier.startsWith('+');
+    const isUsername =
+      identifier.startsWith('@') || !identifier.startsWith('+');
 
     const user = await this.prisma.user.findFirst({
       where: isUsername
@@ -97,14 +105,22 @@ export class AuthService {
     });
 
     if (!user) {
-      await this.audit.log(null, 'auth.login_failed', { identifier, reason: 'user_not_found' });
+      await this.audit.log(null, 'auth.login_failed', {
+        identifier,
+        reason: 'user_not_found',
+      });
       throw new UnauthorizedException('Invalid credentials');
     }
 
     // Account lockout check
     if (user.lockedUntil && user.lockedUntil > new Date()) {
-      const retryAfterSec = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 1000);
-      await this.audit.log(user.id, 'auth.login_failed', { identifier, reason: 'account_locked' });
+      const retryAfterSec = Math.ceil(
+        (user.lockedUntil.getTime() - Date.now()) / 1000,
+      );
+      await this.audit.log(user.id, 'auth.login_failed', {
+        identifier,
+        reason: 'account_locked',
+      });
       throw new HttpException(
         `Account locked. Try again in ${Math.ceil(retryAfterSec / 60)} minute(s).`,
         HttpStatus.TOO_MANY_REQUESTS,
@@ -139,24 +155,37 @@ export class AuthService {
     // Successful login — reset lockout counters
     await this.prisma.user.update({
       where: { id: user.id },
-      data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+      data: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastLoginAt: new Date(),
+      },
     });
 
     await this.audit.log(user.id, 'auth.login', { identifier });
-    const tokens = await this.generateTokens(user.id, user.phoneNumber, user.fullName);
+    const tokens = await this.generateTokens(
+      user.id,
+      user.phoneNumber,
+      user.fullName,
+    );
     return { ...tokens, user };
   }
 
   // ─── Refresh Token Rotation ──────────────────────────────────────────────
   async refreshTokens(userId: string, rawRefreshToken: string) {
-    const stored = await this.prisma.refreshToken.findUnique({ where: { userId } });
+    const stored = await this.prisma.refreshToken.findUnique({
+      where: { userId },
+    });
     if (!stored) throw new UnauthorizedException('Session not found');
-    if (stored.expiresAt < new Date()) throw new UnauthorizedException('Session expired');
+    if (stored.expiresAt < new Date())
+      throw new UnauthorizedException('Session expired');
 
     const valid = await bcrypt.compare(rawRefreshToken, stored.tokenHash);
     if (!valid) throw new UnauthorizedException('Invalid refresh token');
 
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
 
     // Rotate: invalidate old, issue new pair
     await this.audit.log(userId, 'auth.token_refresh', {});
@@ -192,9 +221,12 @@ export class AuthService {
       where: { phoneNumber },
     });
 
-    if (!record) throw new BadRequestException('No OTP requested for this number');
-    if (record.expiresAt < new Date()) throw new BadRequestException('OTP expired');
-    if (record.attempts >= 5) throw new BadRequestException('Too many attempts. Request new OTP');
+    if (!record)
+      throw new BadRequestException('No OTP requested for this number');
+    if (record.expiresAt < new Date())
+      throw new BadRequestException('OTP expired');
+    if (record.attempts >= 5)
+      throw new BadRequestException('Too many attempts. Request new OTP');
 
     const valid = await bcrypt.compare(otp, record.otpHash);
     if (!valid) {

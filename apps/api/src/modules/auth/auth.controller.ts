@@ -23,8 +23,16 @@ import { AuthService } from './auth.service';
 
 class SignupDto {
   @IsString() @IsNotEmpty() @MaxLength(100) fullName!: string;
-  @IsString() @IsNotEmpty() @Matches(/^\+[1-9]\d{6,14}$/, { message: 'phoneNumber must be E.164 format' }) phoneNumber!: string;
-  @IsOptional() @IsString() @Matches(/^[a-zA-Z0-9_]{3,30}$/, { message: 'username must be 3-30 alphanumeric/underscore characters' }) username?: string;
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^\+[1-9]\d{6,14}$/, { message: 'phoneNumber must be E.164 format' })
+  phoneNumber!: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-zA-Z0-9_]{3,30}$/, {
+    message: 'username must be 3-30 alphanumeric/underscore characters',
+  })
+  username?: string;
   @IsOptional() @IsString() @MinLength(8) @MaxLength(128) password?: string;
 }
 
@@ -39,12 +47,21 @@ class RefreshDto {
 }
 
 class OtpRequestDto {
-  @IsString() @IsNotEmpty() @Matches(/^\+[1-9]\d{6,14}$/, { message: 'phoneNumber must be E.164 format' }) phoneNumber!: string;
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^\+[1-9]\d{6,14}$/, { message: 'phoneNumber must be E.164 format' })
+  phoneNumber!: string;
 }
 
 class OtpVerifyDto {
-  @IsString() @IsNotEmpty() @Matches(/^\+[1-9]\d{6,14}$/, { message: 'phoneNumber must be E.164 format' }) phoneNumber!: string;
-  @IsString() @IsNotEmpty() @Matches(/^\d{6}$/, { message: 'otp must be 6 digits' }) otp!: string;
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^\+[1-9]\d{6,14}$/, { message: 'phoneNumber must be E.164 format' })
+  phoneNumber!: string;
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^\d{6}$/, { message: 'otp must be 6 digits' })
+  otp!: string;
 }
 
 @Controller('auth')

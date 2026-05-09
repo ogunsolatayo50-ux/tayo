@@ -1,12 +1,12 @@
 /**
  * Babble E2E Encryption Service
- * 
+ *
  * Implements Signal Protocol-inspired encryption:
  * - X25519 ECDH key exchange (via WebCrypto / node:crypto)
  * - AES-256-GCM for symmetric message encryption
  * - Per-session ephemeral keys (perfect forward secrecy)
  * - HKDF key derivation
- * 
+ *
  * Architecture:
  *   1. Each user has an identity key pair (long-term)
  *   2. Each chat session has an ephemeral DH key pair
@@ -27,24 +27,24 @@ import {
 
 const ALGORITHM = 'aes-256-gcm';
 const KEY_LENGTH = 32; // 256 bits
-const IV_LENGTH = 12;  // 96 bits for GCM
+const IV_LENGTH = 12; // 96 bits for GCM
 const TAG_LENGTH = 16; // 128 bits auth tag
 const SALT_LENGTH = 16;
 
 export interface EncryptedPayload {
-  ciphertext: string;  // base64
-  iv: string;          // base64
-  tag: string;         // base64
-  keyId: string;       // identifies which shared key was used
+  ciphertext: string; // base64
+  iv: string; // base64
+  tag: string; // base64
+  keyId: string; // identifies which shared key was used
 }
 
 export interface KeyPair {
-  publicKey: string;   // base64
-  privateKey: string;  // base64 (stored encrypted in DB for key backup)
+  publicKey: string; // base64
+  privateKey: string; // base64 (stored encrypted in DB for key backup)
 }
 
 export interface SessionKey {
-  sharedSecret: string;  // base64 — derived via ECDH+HKDF, never stored server-side
+  sharedSecret: string; // base64 — derived via ECDH+HKDF, never stored server-side
   sessionId: string;
   createdAt: Date;
 }
@@ -81,12 +81,16 @@ export class EncryptionService {
     ]);
 
     // Fixed salt derived from context so derivation is deterministic and reproducible
-    const salt = createHmac('sha256', 'babble-hkdf-salt').update(context).digest();
+    const salt = createHmac('sha256', 'babble-hkdf-salt')
+      .update(context)
+      .digest();
     // Extract
     const prk = createHmac('sha256', salt).update(sharedInput).digest();
     // Expand
     const info = Buffer.from(`babble-session-${context}`);
-    const okm = createHmac('sha256', prk).update(Buffer.concat([info, Buffer.from([1])])).digest();
+    const okm = createHmac('sha256', prk)
+      .update(Buffer.concat([info, Buffer.from([1])]))
+      .digest();
 
     return okm.toString('base64');
   }
@@ -158,13 +162,20 @@ export class EncryptionService {
   encryptGroupKey(groupKey: string, memberPublicKey: string): string {
     // Encrypt the group key with each member's public key material
     const ephemeral = randomBytes(KEY_LENGTH).toString('base64');
-    const derivedKey = this.deriveSessionKey(ephemeral, memberPublicKey, 'group-key');
+    const derivedKey = this.deriveSessionKey(
+      ephemeral,
+      memberPublicKey,
+      'group-key',
+    );
     const payload = this.encryptMessage(groupKey, derivedKey);
     return JSON.stringify({ ephemeral, payload });
   }
 
   // ─── Private Key Backup (encrypted with user's password-derived key) ───
-  encryptPrivateKeyBackup(privateKeyB64: string, password: string): {
+  encryptPrivateKeyBackup(
+    privateKeyB64: string,
+    password: string,
+  ): {
     encrypted: string;
     salt: string;
     kdf: string;
@@ -172,7 +183,10 @@ export class EncryptionService {
   } {
     const salt = randomBytes(SALT_LENGTH);
     const derivedKey = scryptSync(password, salt, KEY_LENGTH);
-    const payload = this.encryptMessage(privateKeyB64, derivedKey.toString('base64'));
+    const payload = this.encryptMessage(
+      privateKeyB64,
+      derivedKey.toString('base64'),
+    );
     return {
       encrypted: JSON.stringify(payload),
       salt: salt.toString('base64'),
@@ -181,7 +195,11 @@ export class EncryptionService {
     };
   }
 
-  decryptPrivateKeyBackup(encryptedBackup: string, saltB64: string, password: string): string {
+  decryptPrivateKeyBackup(
+    encryptedBackup: string,
+    saltB64: string,
+    password: string,
+  ): string {
     const salt = Buffer.from(saltB64, 'base64');
     const derivedKey = scryptSync(password, salt, KEY_LENGTH);
     const payload = JSON.parse(encryptedBackup) as EncryptedPayload;
@@ -195,9 +213,15 @@ export class EncryptionService {
       if (process.env.NODE_ENV === 'production') {
         throw new Error('ENCRYPTION_MASTER_KEY is required in production.');
       }
-      this.logger.warn('ENCRYPTION_MASTER_KEY not set — field encryption disabled in dev');
+      this.logger.warn(
+        'ENCRYPTION_MASTER_KEY not set — field encryption disabled in dev',
+      );
       // Return a stable dev-only key derived from a local constant (non-random, non-secret)
-      return scryptSync('babble-dev-only', 'babble-dev-salt-v1', KEY_LENGTH).toString('base64');
+      return scryptSync(
+        'babble-dev-only',
+        'babble-dev-salt-v1',
+        KEY_LENGTH,
+      ).toString('base64');
     }
     if (envKey.length < 32) {
       throw new Error('ENCRYPTION_MASTER_KEY must be at least 32 characters.');

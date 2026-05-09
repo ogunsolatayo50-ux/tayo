@@ -1,7 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
-type ContentType = 'media' | 'files' | 'audio' | 'links' | 'music' | 'voice' | string;
+type ContentType =
+  | 'media'
+  | 'files'
+  | 'audio'
+  | 'links'
+  | 'music'
+  | 'voice'
+  | string;
 
 interface IndexedItem {
   id: string;
@@ -25,17 +32,25 @@ export class ContentStorageService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Classify and ingest a new message into content objects */
-  async ingestMessage(chatId: string, message: {
-    id: string;
-    type: string;
-    content: string;
-    fileName?: string | null;
-    mediaMimeType?: string | null;
-    mediaStorageKey?: string | null;
-    mediaSize?: number | null;
-    senderId?: string | null;
-  }): Promise<void> {
-    const objects: Array<Omit<Parameters<typeof this.prisma.contentObject.create>[0]['data'], 'chatId'>> = [];
+  async ingestMessage(
+    chatId: string,
+    message: {
+      id: string;
+      type: string;
+      content: string;
+      fileName?: string | null;
+      mediaMimeType?: string | null;
+      mediaStorageKey?: string | null;
+      mediaSize?: number | null;
+      senderId?: string | null;
+    },
+  ): Promise<void> {
+    const objects: Array<
+      Omit<
+        Parameters<typeof this.prisma.contentObject.create>[0]['data'],
+        'chatId'
+      >
+    > = [];
 
     // Extract links from text messages
     if (message.type === 'text') {
@@ -53,14 +68,20 @@ export class ContentStorageService {
     }
 
     // Classify file types
-    if (message.type === 'file' || message.type === 'image' || message.type === 'video' || message.type === 'audio') {
+    if (
+      message.type === 'file' ||
+      message.type === 'image' ||
+      message.type === 'video' ||
+      message.type === 'audio'
+    ) {
       const mime = message.mediaMimeType ?? '';
       let type: string;
-      if (mime.startsWith('image/') || mime.startsWith('video/')) type = 'media';
+      if (mime.startsWith('image/') || mime.startsWith('video/'))
+        type = 'media';
       else if (mime.startsWith('audio/')) {
-        type = mime.includes('ogg') || mime.includes('webm') ? 'voice' : 'music';
-      }
-      else type = 'files';
+        type =
+          mime.includes('ogg') || mime.includes('webm') ? 'voice' : 'music';
+      } else type = 'files';
 
       objects.push({
         messageId: message.id,
@@ -117,7 +138,9 @@ export class ContentStorageService {
     const types = ['media', 'files', 'audio', 'links', 'music', 'voice'];
     const counts = await Promise.all(
       types.map((t) =>
-        this.prisma.contentObject.count({ where: { chatId, type: t } }).then((c) => ({ type: t, count: c }))
+        this.prisma.contentObject
+          .count({ where: { chatId, type: t } })
+          .then((c) => ({ type: t, count: c })),
       ),
     );
     return Object.fromEntries(counts.map(({ type, count }) => [type, count]));

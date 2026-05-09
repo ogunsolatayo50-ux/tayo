@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, Request, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ContactsService, ContactInput } from './contacts.service';
 import { Throttle } from '@nestjs/throttler';
@@ -20,7 +28,10 @@ export class ContactsController {
 
   @Post('sync')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  syncContacts(@Body() body: { contacts: ContactInput[] }, @Request() req: any) {
+  syncContacts(
+    @Body() body: { contacts: ContactInput[] },
+    @Request() req: any,
+  ) {
     return this.contactsService.syncContacts(req.user.sub, body.contacts);
   }
 

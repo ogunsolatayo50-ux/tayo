@@ -4,10 +4,7 @@
  */
 export function getAllowedOrigins(): string[] {
   if (process.env.NODE_ENV === 'production') {
-    return [
-      'https://babble.app',
-      'https://app.babble.app',
-    ];
+    return ['https://babble.app', 'https://app.babble.app'];
   }
   // Development: allow localhost variants
   return [

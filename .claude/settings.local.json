@@ -16,7 +16,8 @@
       "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\oguns\\\\Desktop\\\\babble\\\\apps\\\\web\\\\src\" -Recurse -Directory)",
       "Bash(Select-Object -ExpandProperty FullName)",
       "Allow to auto solve errors",
-      "Allow to search for bugs and debug in all babble project files"
+      "Allow to search for bugs and debug in all babble project files",
+      "Bash(git add *)"
     ]
   }
 }

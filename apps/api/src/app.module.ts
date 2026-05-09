@@ -21,7 +21,7 @@ import { PrismaModule } from './prisma/prisma.module';
     // Rate limiting: 100 req/15min globally; overridden per-route
     ThrottlerModule.forRoot([
       { name: 'global', ttl: 900_000, limit: 100 },
-      { name: 'burst',  ttl: 60_000,  limit: 30  },
+      { name: 'burst', ttl: 60_000, limit: 30 },
     ]),
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'uploads'),

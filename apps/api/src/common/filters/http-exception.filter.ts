@@ -26,7 +26,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       message =
         typeof exceptionResponse === 'string'
           ? exceptionResponse
-          : (exceptionResponse as any).message ?? exceptionResponse;
+          : ((exceptionResponse as any).message ?? exceptionResponse);
     } else {
       // Log unexpected errors but never expose internals
       this.logger.error(

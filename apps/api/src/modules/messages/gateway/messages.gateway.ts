@@ -20,21 +20,24 @@ interface AuthenticatedSocket extends Socket {
 }
 
 // Per-user event rate limiter: sliding window, in-memory
-const WS_RATE_LIMIT = 60;    // max events
+const WS_RATE_LIMIT = 60; // max events
 const WS_RATE_WINDOW = 10_000; // per 10 seconds
 const WS_MAX_PAYLOAD_BYTES = 64 * 1024; // 64 KB per event
 
 @WebSocketGateway({
   cors: {
-    origin: process.env.NODE_ENV === 'production'
-      ? ['https://babble.app', 'https://app.babble.app']
-      : ['http://localhost:3000', 'http://127.0.0.1:3000'],
+    origin:
+      process.env.NODE_ENV === 'production'
+        ? ['https://babble.app', 'https://app.babble.app']
+        : ['http://localhost:3000', 'http://127.0.0.1:3000'],
     credentials: true,
   },
   transports: ['websocket'],
   maxHttpBufferSize: WS_MAX_PAYLOAD_BYTES,
 })
-export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class MessagesGateway
+  implements OnGatewayConnection, OnGatewayDisconnect
+{
   @WebSocketServer() server!: Server;
   private readonly logger = new Logger(MessagesGateway.name);
   private connectedUsers = new Map<string, string>(); // socketId → userId
@@ -50,7 +53,9 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
   private isRateLimited(userId: string): boolean {
     const now = Date.now();
     const windowStart = now - WS_RATE_WINDOW;
-    const events = (this.userEventLog.get(userId) ?? []).filter(t => t > windowStart);
+    const events = (this.userEventLog.get(userId) ?? []).filter(
+      (t) => t > windowStart,
+    );
     if (events.length >= WS_RATE_LIMIT) return true;
     events.push(now);
     this.userEventLog.set(userId, events);
@@ -75,8 +80,8 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
         secret: getJwtSecret(),
       });
 
-      (client as AuthenticatedSocket).userId = payload.sub;
-      (client as AuthenticatedSocket).fullName = payload.fullName;
+      client.userId = payload.sub;
+      client.fullName = payload.fullName;
       this.connectedUsers.set(client.id, payload.sub);
 
       client.join(`user:${payload.sub}`);
@@ -106,7 +111,8 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     const userId = client.userId;
     if (!userId) throw new WsException('Not authenticated');
     if (this.isRateLimited(userId)) throw new WsException('Too many requests');
-    if (!data?.chatId || typeof data.chatId !== 'string') throw new WsException('Invalid chatId');
+    if (!data?.chatId || typeof data.chatId !== 'string')
+      throw new WsException('Invalid chatId');
 
     const member = await this.prisma.chatMember.findUnique({
       where: { chatId_userId: { chatId: data.chatId, userId } },

@@ -1,7 +1,7 @@
 export type LocaleCode =
   | 'en' | 'ar' | 'de' | 'es' | 'fr' | 'he' | 'hi'
-  | 'id' | 'it' | 'ja' | 'ko' | 'pcm' | 'pl' | 'pt'
-  | 'ru' | 'sw' | 'tr' | 'vi' | 'yo' | 'zh';
+  | 'id' | 'it' | 'ja' | 'ko' | 'nl' | 'pcm' | 'pl' | 'pt'
+  | 'ru' | 'sw' | 'tr' | 'uk' | 'vi' | 'yo' | 'zh';
 
 export interface LanguageConfig {
   code: LocaleCode;
@@ -23,12 +23,14 @@ export const LANGUAGES: LanguageConfig[] = [
   { code: 'it',  label: 'Italiano',       english: 'Italian',          rtl: false, flag: '🇮🇹' },
   { code: 'ja',  label: '日本語',          english: 'Japanese',         rtl: false, flag: '🇯🇵' },
   { code: 'ko',  label: '한국어',          english: 'Korean',           rtl: false, flag: '🇰🇷' },
+  { code: 'nl',  label: 'Nederlands',     english: 'Dutch',            rtl: false, flag: '🇳🇱' },
   { code: 'pcm', label: 'Naija',          english: 'Nigerian Pidgin',  rtl: false, flag: '🇳🇬' },
   { code: 'pl',  label: 'Polski',         english: 'Polish',           rtl: false, flag: '🇵🇱' },
   { code: 'pt',  label: 'Português',      english: 'Portuguese',       rtl: false, flag: '🇵🇹' },
   { code: 'ru',  label: 'Русский',        english: 'Russian',          rtl: false, flag: '🇷🇺' },
   { code: 'sw',  label: 'Kiswahili',      english: 'Swahili',          rtl: false, flag: '🇰🇪' },
   { code: 'tr',  label: 'Türkçe',         english: 'Turkish',          rtl: false, flag: '🇹🇷' },
+  { code: 'uk',  label: 'Українська',     english: 'Ukrainian',        rtl: false, flag: '🇺🇦' },
   { code: 'vi',  label: 'Tiếng Việt',     english: 'Vietnamese',       rtl: false, flag: '🇻🇳' },
   { code: 'yo',  label: 'Yorùbá',         english: 'Yoruba',           rtl: false, flag: '🇳🇬' },
   { code: 'zh',  label: '中文',            english: 'Chinese',          rtl: false, flag: '🇨🇳' },

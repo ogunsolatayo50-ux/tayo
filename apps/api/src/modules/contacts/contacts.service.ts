@@ -24,7 +24,13 @@ export class ContactsService {
     // Find which contacts are Babble users
     const babbleUsers = await this.prisma.user.findMany({
       where: { phoneNumber: { in: phoneNumbers } },
-      select: { id: true, phoneNumber: true, fullName: true, avatarUrl: true, username: true },
+      select: {
+        id: true,
+        phoneNumber: true,
+        fullName: true,
+        avatarUrl: true,
+        username: true,
+      },
     });
 
     const babbleMap = new Map(babbleUsers.map((u) => [u.phoneNumber, u]));
@@ -88,7 +94,9 @@ export class ContactsService {
 
     // In production: send SMS/email via Twilio / SendGrid
     this.logger.log(`Invite sent to ${contact.phoneNumber}`);
-    await this.audit.log(ownerId, 'contacts.invite_sent', { to: contact.phoneNumber });
+    await this.audit.log(ownerId, 'contacts.invite_sent', {
+      to: contact.phoneNumber,
+    });
 
     return { message: `Invite sent to ${contact.name}` };
   }
@@ -99,7 +107,10 @@ export class ContactsService {
       include: {
         contactUser: {
           select: {
-            id: true, fullName: true, avatarUrl: true, username: true,
+            id: true,
+            fullName: true,
+            avatarUrl: true,
+            username: true,
             settings: { select: { statusType: true, statusEmoji: true } },
           },
         },

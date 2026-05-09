@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import AuthGuard from "@/components/auth/AuthGuard";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useI18n } from "@/components/i18n/I18nProvider";
@@ -58,12 +58,6 @@ function ProfilePageContent() {
     return createdAt ? new Date(createdAt).toLocaleDateString() : "";
   }, [user]);
 
-  useEffect(() => {
-    setFullName(getUserField(user, "fullName"));
-    setUsername(getUserField(user, "username"));
-    setBio(getUserField(user, "bio"));
-  }, [user]);
-
   if (!user) {
     return null;
   }
@@ -94,23 +88,12 @@ function ProfilePageContent() {
         throw new Error("Could not update profile.");
       }
 
-      const nextUser = {
+      updateUser({
         ...currentUser,
         fullName: data.fullName ?? currentUser.fullName,
-        username:
-          "username" in data ? (data.username ?? null) : currentUser.username,
-        bio: "bio" in data ? (data.bio ?? null) : currentUser.bio,
-        avatarUrl:
-          "avatarUrl" in data
-            ? (data.avatarUrl ?? null)
-            : currentUser.avatarUrl,
+        avatarUrl: data.avatarUrl ?? currentUser.avatarUrl,
         phoneNumber: data.phoneNumber ?? currentUser.phoneNumber,
-      };
-
-      updateUser(nextUser);
-      setFullName(nextUser.fullName);
-      setUsername(nextUser.username ?? "");
-      setBio(nextUser.bio ?? "");
+      });
 
       setStatusMessage("Profile updated.");
     } catch (error) {

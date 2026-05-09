@@ -21,10 +21,8 @@ type ChatMember = {
     id: string;
     fullName: string;
     phoneNumber: string;
-    createdAt?: string;
+    createdAt: string;
     avatarUrl?: string | null;
-    username?: string | null;
-    bio?: string | null;
   };
 };
 
@@ -43,9 +41,7 @@ type User = {
   fullName: string;
   phoneNumber: string;
   avatarUrl?: string | null;
-  username?: string | null;
-  bio?: string | null;
-  createdAt?: string;
+  createdAt: string;
 };
 
 type ApiErrorResponse = {

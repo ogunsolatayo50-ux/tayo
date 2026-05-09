@@ -10,7 +10,6 @@ import {
   expireStoredAuthSession,
   isAuthSessionError,
 } from "@/lib/auth-storage";
-import { clearCallHandoffStorage } from "@/lib/call-handoff-storage";
 
 type CallType = "voice" | "video";
 
@@ -210,12 +209,6 @@ export default function CallProvider({ children }: CallProviderProps) {
     if (!isReady || !user || !accessToken) {
       socketRef.current?.disconnect();
       socketRef.current = null;
-
-      if (isReady) {
-        clearCallHandoffStorage();
-        queueMicrotask(() => setIncomingCall(null));
-      }
-
       return;
     }
 

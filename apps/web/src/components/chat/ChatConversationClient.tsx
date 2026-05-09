@@ -127,7 +127,6 @@ type ChatConversationClientProps = {
 };
 
 type PresencePayload = {
-  userId?: string;
   userName: string;
   isOnline: boolean;
 };
@@ -905,11 +904,6 @@ export default function ChatConversationClient({
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [isOtherUserOnline, setIsOtherUserOnline] = useState(false);
-  const directPeerPresenceRef = useRef<{
-    userId: string | null;
-    userName: string | null;
-  }>({ userId: null, userName: null });
-  const presenceByUserIdRef = useRef(new Map<string, boolean>());
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
@@ -1731,25 +1725,7 @@ export default function ChatConversationClient({
     });
 
     socket.on("presenceUpdate", (payload: PresencePayload) => {
-      if (payload.userId) {
-        presenceByUserIdRef.current.set(payload.userId, payload.isOnline);
-      }
-
-      const directPeer = directPeerPresenceRef.current;
-
-      if (payload.userId && directPeer.userId) {
-        if (payload.userId === directPeer.userId) {
-          setIsOtherUserOnline(payload.isOnline);
-        }
-
-        return;
-      }
-
-      if (
-        !payload.userId &&
-        directPeer.userName &&
-        payload.userName === directPeer.userName
-      ) {
+      if (payload.userName !== currentUserName) {
         setIsOtherUserOnline(payload.isOnline);
       }
     });
@@ -2886,21 +2862,6 @@ export default function ChatConversationClient({
     [chat, user?.id],
   );
 
-  useEffect(() => {
-    const peerUserId = displayProfileUser?.id ?? null;
-
-    directPeerPresenceRef.current = {
-      userId: peerUserId,
-      userName: displayProfileUser?.fullName ?? null,
-    };
-
-    setIsOtherUserOnline(
-      peerUserId
-        ? (presenceByUserIdRef.current.get(peerUserId) ?? false)
-        : false,
-    );
-  }, [displayProfileUser?.fullName, displayProfileUser?.id]);
-
   const displayName = useMemo(() => {
     if (!chat || !currentUserId) return t("chats.loadingChat");
 
@@ -3249,6 +3210,7 @@ export default function ChatConversationClient({
     void createCallLogMessage(
       `${getCallTypeLabel(callSession.callType)} call declined`,
     );
+    void updateBackendCallSession(callSession.callId, "reject");
     stopIncomingCallRingtone();
     stopOutgoingCallRingtone();
     emitCallEvent("call:reject", callSession);
@@ -3273,6 +3235,7 @@ export default function ChatConversationClient({
       void createCallLogMessage(`Missed ${callSession.callType} call`);
     }
 
+    void updateBackendCallSession(callSession.callId, "end");
     stopIncomingCallRingtone();
     stopOutgoingCallRingtone();
     emitCallEvent("call:end", callSession);

@@ -184,7 +184,7 @@ export default function ProfileSidebar({
 
   const statusText = useMemo(() => {
     if (isGroup) return `${membersCount} member${membersCount === 1 ? "" : "s"}`;
-    return isOnline ? "online" : "offline";
+    return isOnline ? "online" : "last seen recently";
   }, [isGroup, isOnline, membersCount]);
 
   function startCall(type: "voice" | "video") {

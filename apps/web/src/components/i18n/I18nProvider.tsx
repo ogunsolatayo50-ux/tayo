@@ -5,156 +5,206 @@ import {
   ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useState,
 } from "react";
-import {
-  LocaleCode,
-  DEFAULT_LOCALE,
-  getStoredLocale,
-  setStoredLocale,
-  isRTL,
-} from "@/i18n/config";
+import { useAppSettings } from "@/components/settings/AppSettingsProvider";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+type Dictionary = Record<string, string>;
 
-type Translations = Record<string, unknown>;
+const ENGLISH_DICTIONARY: Dictionary = {
+  "common.profile": "Profile",
+  "common.settings": "Settings",
+  "common.logout": "Logout",
+  "common.newChat": "New Chat",
+  "common.close": "Close",
+  "common.loading": "Loading...",
+  "common.uploading": "Uploading...",
+  "common.changeAvatar": "Change Avatar",
+  "common.search": "Search",
+  "common.selectLanguage": "Language",
+  "common.selectTheme": "Chat background theme",
+  "common.save": "Save",
+
+  "auth.welcomeBack": "Welcome back to Babble",
+  "auth.joinBabble": "Join Babble",
+  "auth.loginSubtitle":
+    "Log in with your phone number and continue your conversations.",
+  "auth.signupSubtitle":
+    "Create your account and start expressive conversations with a calm, modern messaging experience.",
+  "auth.phoneNumber": "Phone number",
+  "auth.fullName": "Full name",
+  "auth.sendCode": "Send code",
+  "auth.checking": "Checking...",
+  "auth.createAccount": "Create account",
+  "auth.creatingAccount": "Creating account...",
+  "auth.alreadyHaveAccount": "Already have an account?",
+  "auth.newHere": "New here?",
+  "auth.logIn": "Log in",
+  "auth.continue": "Continue",
+  "auth.verifyStepInfo":
+    "This screen is currently acting as the next step after login or signup.",
+
+  "topbar.signedInAs": "Signed in as {name}",
+  "topbar.welcome": "Welcome to Babble.",
+
+  "settings.title": "Settings",
+  "settings.languageTitle": "Language",
+  "settings.languageDescription":
+    "Choose the language you want to use in the app.",
+  "settings.themeTitle": "Chat background theme",
+  "settings.themeDescription":
+    "Choose the artistic style for your chat environment.",
+
+  "profile.title": "Profile",
+  "profile.memberSince": "Member since {date}",
+  "profile.photoTitle": "Profile photo",
+  "profile.photoDescription":
+    "Click your avatar or use the button below to upload a new profile picture.",
+
+  "chats.title": "Chats",
+  "chats.activeCount": "{count} active",
+  "chats.selectOrCreate": "Select a chat or create a new one",
+  "chats.startConversationHint":
+    "Start a conversation from the New Chat button above.",
+  "chats.startNewChat": "Start a New Chat",
+  "chats.searchUsers": "Search users",
+  "chats.orCreateManually": "Or create manually",
+  "chats.searchUser": "Search user",
+  "chats.searchByNameOrPhone": "Search by name or phone number",
+  "chats.loadingChats": "Loading chats...",
+  "chats.loadingUsers": "Loading users...",
+  "chats.noUsersMatch": "No users match your search.",
+  "chats.startChat": "Start chat",
+  "chats.createNewChat": "Create New Chat",
+  "chats.chatName": "Chat name",
+  "chats.enterChatName": "Enter chat name",
+  "chats.enterGroupName": "Enter group name",
+  "chats.makeGroup": "Make this a group chat",
+  "chats.addMembers": "Add members",
+  "chats.searchUsersByName": "Search users by name or phone",
+  "chats.selectedMembers": "{count} member selected",
+  "chats.selectedMembersPlural": "{count} members selected",
+  "chats.createChat": "Create Chat",
+  "chats.creating": "Creating...",
+  "chats.directConversation": "Direct conversation",
+  "chats.membersCount": "{count} members",
+  "chats.loadingChat": "Loading chat...",
+
+  "conversation.noMessages": "No messages yet. Start the conversation.",
+  "conversation.loadingMessages": "Loading messages...",
+  "conversation.activeNow": "Active now",
+  "conversation.offline": "Offline",
+  "conversation.writeMessage": "Write a message...",
+  "conversation.send": "Send",
+  "conversation.sending": "Sending...",
+  "conversation.sent": "Sent",
+  "conversation.seen": "Seen",
+  "conversation.typing": "{name} is typing...",
+
+  "avatar.uploadFailed": "Upload failed.",
+  "avatar.userNotFound": "User not found.",
+};
+
+const POLISH_DICTIONARY: Partial<Dictionary> = {
+  "common.profile": "Profil",
+  "common.settings": "Ustawienia",
+  "common.logout": "Wyloguj",
+  "common.newChat": "Nowy czat",
+  "common.close": "Zamknij",
+  "common.loading": "Ładowanie...",
+  "common.uploading": "Przesyłanie...",
+  "common.changeAvatar": "Zmień awatar",
+  "auth.verifyStepInfo":
+    "Ten ekran działa obecnie jako kolejny krok po logowaniu lub rejestracji.",
+};
+
+const RUSSIAN_DICTIONARY: Partial<Dictionary> = {
+  "common.profile": "Профиль",
+  "common.settings": "Настройки",
+  "common.logout": "Выйти",
+  "common.newChat": "Новый чат",
+  "common.close": "Закрыть",
+  "common.loading": "Загрузка...",
+  "common.uploading": "Загрузка...",
+  "common.changeAvatar": "Сменить аватар",
+  "auth.verifyStepInfo":
+    "Этот экран сейчас служит следующим шагом после входа или регистрации.",
+};
+
+const HEBREW_DICTIONARY: Partial<Dictionary> = {
+  "common.profile": "פרופיל",
+  "common.settings": "הגדרות",
+  "common.logout": "התנתקות",
+  "common.newChat": "צ׳אט חדש",
+  "common.close": "סגור",
+  "common.loading": "טוען...",
+  "common.uploading": "מעלה...",
+  "common.changeAvatar": "שנה תמונת פרופיל",
+  "auth.verifyStepInfo":
+    "המסך הזה משמש כרגע כשלב הבא לאחר התחברות או הרשמה.",
+};
+
+const DICTIONARIES: Record<string, Partial<Dictionary>> = {
+  en: ENGLISH_DICTIONARY,
+  pl: POLISH_DICTIONARY,
+  ru: RUSSIAN_DICTIONARY,
+  he: HEBREW_DICTIONARY,
+};
 
 type I18nContextValue = {
-  locale: LocaleCode;
-  dir: "ltr" | "rtl";
-  setLocale: (code: LocaleCode) => void;
+  languageCode: string;
   t: (key: string, params?: Record<string, string | number>) => string;
 };
 
-// ─── Context ──────────────────────────────────────────────────────────────────
-
 const I18nContext = createContext<I18nContextValue | undefined>(undefined);
 
-// ─── Flatten nested JSON { "auth": { "login": "Log in" } } → "auth.login" ────
-
-function flatten(obj: Translations, prefix = ""): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (key === "_dir") continue;
-    const fullKey = prefix ? `${prefix}.${key}` : key;
-    if (typeof value === "string") {
-      result[fullKey] = value;
-    } else if (value && typeof value === "object") {
-      Object.assign(result, flatten(value as Translations, fullKey));
-    }
-  }
-  return result;
-}
-
-// ─── Locale file cache ────────────────────────────────────────────────────────
-
-const localeCache = new Map<LocaleCode, Record<string, string>>();
-let englishFallback: Record<string, string> = {};
-
-async function loadLocale(code: LocaleCode): Promise<Record<string, string>> {
-  if (localeCache.has(code)) return localeCache.get(code)!;
-  try {
-    const mod = await import(`@/i18n/locales/${code}.json`);
-    const flat = flatten(mod.default ?? mod);
-    localeCache.set(code, flat);
-    if (code === "en") englishFallback = flat;
-    return flat;
-  } catch {
-    return englishFallback;
-  }
-}
-
-// ─── Provider ─────────────────────────────────────────────────────────────────
-
-type Props = { children: ReactNode };
+type Props = {
+  children: ReactNode;
+};
 
 export default function I18nProvider({ children }: Props) {
-  const [locale, setLocaleState] = useState<LocaleCode>(DEFAULT_LOCALE);
-  const [translations, setTranslations] = useState<Record<string, string>>({});
-  const [isLoaded, setIsLoaded] = useState(false);
+  const { settings } = useAppSettings();
+  const languageCode = settings.languageCode || "en";
 
-  // Initial load: detect stored/browser locale and preload English fallback
-  useEffect(() => {
-    const detected = getStoredLocale();
-    const load = async () => {
-      // Always pre-load English for fallback
-      const en = await loadLocale("en");
-      englishFallback = en;
-
-      if (detected !== "en") {
-        const dict = await loadLocale(detected);
-        setTranslations({ ...en, ...dict });
-      } else {
-        setTranslations(en);
-      }
-
-      setLocaleState(detected);
-      applyDirection(detected);
-      setIsLoaded(true);
+  const dictionary = useMemo(() => {
+    return {
+      ...ENGLISH_DICTIONARY,
+      ...(DICTIONARIES[languageCode] ?? {}),
     };
-    load();
-  }, []);
-
-  const setLocale = useCallback(async (code: LocaleCode) => {
-    setStoredLocale(code);
-    const en = englishFallback;
-    if (code !== "en") {
-      const dict = await loadLocale(code);
-      setTranslations({ ...en, ...dict });
-    } else {
-      setTranslations(en);
-    }
-    setLocaleState(code);
-    applyDirection(code);
-  }, []);
+  }, [languageCode]);
 
   const t = useCallback(
-    (key: string, params?: Record<string, string | number>): string => {
-      let value = translations[key] ?? englishFallback[key] ?? key;
+    (key: string, params?: Record<string, string | number>) => {
+      let value = dictionary[key] ?? ENGLISH_DICTIONARY[key] ?? key;
+
       if (params) {
-        for (const [k, v] of Object.entries(params)) {
-          value = value.replaceAll(`{${k}}`, String(v));
+        for (const [paramKey, paramValue] of Object.entries(params)) {
+          value = value.replaceAll(`{${paramKey}}`, String(paramValue));
         }
       }
+
       return value;
     },
-    [translations],
+    [dictionary],
   );
-
-  const dir = isRTL(locale) ? "rtl" : "ltr";
 
   const value = useMemo(
-    () => ({ locale, dir: dir as "ltr" | "rtl", setLocale, t }),
-    [locale, dir, setLocale, t],
+    () => ({
+      languageCode,
+      t,
+    }),
+    [languageCode, t],
   );
 
-  // Don't flash untranslated content while loading
-  if (!isLoaded) return null;
-
-  return (
-    <I18nContext.Provider value={value}>
-      <div dir={dir} style={{ minHeight: "100%" }}>
-        {children}
-      </div>
-    </I18nContext.Provider>
-  );
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
-
-// ─── Apply RTL direction to <html> ───────────────────────────────────────────
-
-function applyDirection(code: LocaleCode) {
-  if (typeof document === "undefined") return;
-  const dir = isRTL(code) ? "rtl" : "ltr";
-  document.documentElement.setAttribute("dir", dir);
-  document.documentElement.setAttribute("lang", code);
-}
-
-// ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useI18n() {
   const context = useContext(I18nContext);
-  if (!context) throw new Error("useI18n must be used inside I18nProvider");
+
+  if (!context) {
+    throw new Error("useI18n must be used inside I18nProvider");
+  }
+
   return context;
 }

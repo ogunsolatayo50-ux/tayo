@@ -107,7 +107,6 @@
           "faceIDPermission": "Babble uses Face ID to secure your account."
         }
       ],
-      "expo-quick-actions",
       "expo-secure-store",
       "lottie-react-native"
     ],

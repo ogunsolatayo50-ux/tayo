@@ -19,7 +19,6 @@ import {
   createCipheriv,
   createDecipheriv,
   createHmac,
-  generateKeyPairSync,
   randomBytes,
   createDiffieHellman,
   scryptSync,

@@ -1,5 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { getAllowedOrigins } from './config/cors.config';
@@ -23,7 +24,7 @@ async function bootstrap() {
   );
 
   // ─── Security Headers (HSTS, CSP, X-Frame, etc.) ─────────────────────────
-  app.use((_req: any, res: any, next: any) => {
+  app.use((_req: Request, res: Response, next: NextFunction) => {
     // HSTS: force HTTPS for 1 year
     res.setHeader(
       'Strict-Transport-Security',
@@ -54,9 +55,10 @@ async function bootstrap() {
 
   // ─── HTTP → HTTPS Redirect ────────────────────────────────────────────────
   if (process.env.NODE_ENV === 'production') {
-    app.use((req: any, res: any, next: any) => {
-      if (req.headers['x-forwarded-proto'] === 'http') {
-        return res.redirect(301, `https://${req.headers.host}${req.url}`);
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.header('x-forwarded-proto') === 'http') {
+        res.redirect(301, `https://${req.header('host') ?? ''}${req.url}`);
+        return;
       }
       next();
     });

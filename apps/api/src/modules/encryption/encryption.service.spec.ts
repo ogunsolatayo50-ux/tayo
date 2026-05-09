@@ -6,7 +6,9 @@ describe('EncryptionService', () => {
   beforeEach(() => {
     service = new EncryptionService();
     // 32-byte key encoded as base64 (required by AES-256-GCM)
-    process.env.ENCRYPTION_MASTER_KEY = Buffer.alloc(32, 0xAB).toString('base64');
+    process.env.ENCRYPTION_MASTER_KEY = Buffer.alloc(32, 0xab).toString(
+      'base64',
+    );
     process.env.NODE_ENV = 'test';
   });
 
@@ -33,7 +35,11 @@ describe('EncryptionService', () => {
   describe('encryptMessage / decryptMessage', () => {
     it('round-trips a plaintext message', () => {
       const kp = service.generateIdentityKeyPair();
-      const key = service.deriveSessionKey(kp.privateKey, kp.publicKey, 'test-context');
+      const key = service.deriveSessionKey(
+        kp.privateKey,
+        kp.publicKey,
+        'test-context',
+      );
       const plaintext = 'Hello, Babble!';
       const payload = service.encryptMessage(plaintext, key);
 
@@ -96,13 +102,23 @@ describe('EncryptionService', () => {
       expect(backup.version).toBe(1);
       expect(backup.salt).toBeTruthy();
 
-      const recovered = service.decryptPrivateKeyBackup(backup.encrypted, backup.salt, password);
+      const recovered = service.decryptPrivateKeyBackup(
+        backup.encrypted,
+        backup.salt,
+        password,
+      );
       expect(recovered).toBe(privateKey);
     });
 
     it('fails to decrypt with wrong password', () => {
       const backup = service.encryptPrivateKeyBackup('key', 'correct-password');
-      expect(() => service.decryptPrivateKeyBackup(backup.encrypted, backup.salt, 'wrong-password')).toThrow();
+      expect(() =>
+        service.decryptPrivateKeyBackup(
+          backup.encrypted,
+          backup.salt,
+          'wrong-password',
+        ),
+      ).toThrow();
     });
   });
 });

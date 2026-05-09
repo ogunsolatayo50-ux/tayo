@@ -22,7 +22,9 @@
       "Bash(npm test *)",
       "Bash(npx jest *)",
       "Bash(node -e ' *)",
-      "Bash(npx ts-node -e ' *)"
+      "Bash(npx ts-node -e ' *)",
+      "Bash(node -e 'try{JSON.parse\\(require\\('\\\\''fs'\\\\''\\).readFileSync\\('\\\\''__TRACKED_VAR__'\\\\'','\\\\''utf8'\\\\''\\)\\);console.log\\('\\\\''OK: __TRACKED_VAR__'\\\\''\\)}catch\\(e\\){console.log\\('\\\\''BAD: __TRACKED_VAR__ - '\\\\''+e.message\\)}')",
+      "Bash(curl *)"
     ]
   }
 }

@@ -8,6 +8,16 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 
+function getExceptionMessage(exceptionResponse: string | object): unknown {
+  if (typeof exceptionResponse === 'string') return exceptionResponse;
+
+  if ('message' in exceptionResponse) {
+    return exceptionResponse.message;
+  }
+
+  return exceptionResponse;
+}
+
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
@@ -18,15 +28,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let message: string | object = 'Internal server error';
+    let message: unknown = 'Internal server error';
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
-      message =
-        typeof exceptionResponse === 'string'
-          ? exceptionResponse
-          : ((exceptionResponse as any).message ?? exceptionResponse);
+      message = getExceptionMessage(exceptionResponse);
     } else {
       // Log unexpected errors but never expose internals
       this.logger.error(

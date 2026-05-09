@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export type AuditAction =
@@ -26,8 +27,8 @@ export class AuditService {
 
   async log(
     userId: string | null,
-    action: AuditAction | string,
-    metadata: Record<string, unknown>,
+    action: string,
+    metadata: Prisma.InputJsonObject,
     request?: { ip?: string; userAgent?: string },
   ): Promise<void> {
     try {
@@ -35,14 +36,15 @@ export class AuditService {
         data: {
           userId,
           action,
-          metadata: metadata as any,
+          metadata,
           ipAddress: request?.ip ?? null,
           userAgent: request?.userAgent ?? null,
         },
       });
     } catch (err) {
       // Never let audit logging crash the main flow
-      this.logger.error(`Audit log failed: ${err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Audit log failed: ${message}`);
     }
   }
 

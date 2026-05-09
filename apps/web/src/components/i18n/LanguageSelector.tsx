@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LANGUAGES, LocaleCode } from "@/i18n/config";
+import { DEFAULT_LOCALE, LANGUAGES, LocaleCode } from "@/i18n/config";
+import { useAppSettings } from "@/components/settings/AppSettingsProvider";
 import { useI18n } from "./I18nProvider";
 
 type Props = {
@@ -19,8 +20,9 @@ export default function LanguageSelector({
   variant = "full",
   className = "",
 }: Props) {
-  const { locale, setLocale } = useI18n();
-  const activeCode = controlledValue ?? locale;
+  const { languageCode } = useI18n();
+  const { updateSettings } = useAppSettings();
+  const activeCode = controlledValue ?? normalizeLocaleCode(languageCode);
 
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -40,7 +42,7 @@ export default function LanguageSelector({
 
   function select(code: LocaleCode) {
     if (onChange) onChange(code);
-    else setLocale(code);
+    else void updateSettings({ languageCode: code });
     setOpen(false);
   }
 
@@ -99,4 +101,12 @@ export default function LanguageSelector({
       )}
     </div>
   );
+}
+
+function isLocaleCode(code: string): code is LocaleCode {
+  return LANGUAGES.some((language) => language.code === code);
+}
+
+function normalizeLocaleCode(code: string): LocaleCode {
+  return isLocaleCode(code) ? code : DEFAULT_LOCALE;
 }

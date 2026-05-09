@@ -1,14 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
-type ContentType =
-  | 'media'
-  | 'files'
-  | 'audio'
-  | 'links'
-  | 'music'
-  | 'voice'
-  | string;
+type ContentType = string;
 
 interface IndexedItem {
   id: string;
@@ -23,6 +17,14 @@ interface IndexedItem {
   indexedText?: string | null;
   createdDate: Date;
   sharedBy?: string | null;
+}
+
+function toMetadataRecord(metadata: Prisma.JsonValue): Record<string, unknown> {
+  if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
+    return metadata as Record<string, unknown>;
+  }
+
+  return {};
 }
 
 @Injectable()
@@ -111,7 +113,7 @@ export class ContentStorageService {
     limit = 100,
     offset = 0,
   ): Promise<IndexedItem[]> {
-    const where: any = { chatId };
+    const where: Prisma.ContentObjectWhereInput = { chatId };
     if (type) where.type = type;
     if (query) {
       where.OR = [
@@ -128,10 +130,22 @@ export class ContentStorageService {
       skip: offset,
     });
 
-    return rows.map((r) => ({
-      ...r,
-      metadata: (r.metadata ?? {}) as Record<string, unknown>,
-    }));
+    return rows.map(
+      (r): IndexedItem => ({
+        id: r.id,
+        type: r.type,
+        subtype: r.subtype,
+        fileName: r.fileName,
+        url: r.url,
+        filePath: r.filePath,
+        size: r.size,
+        duration: r.duration,
+        metadata: toMetadataRecord(r.metadata),
+        indexedText: r.indexedText,
+        createdDate: r.createdDate,
+        sharedBy: r.sharedBy,
+      }),
+    );
   }
 
   async getCounts(chatId: string): Promise<Record<string, number>> {

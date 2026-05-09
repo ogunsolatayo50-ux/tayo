@@ -5,7 +5,9 @@
 
 // ─── XSS / DOMPurify ──────────────────────────────────────────────────────
 // Lazy-load DOMPurify to avoid SSR issues
-let DOMPurifyInstance: any = null;
+type DOMPurify = typeof import('dompurify').default;
+
+let DOMPurifyInstance: DOMPurify | null = null;
 
 async function getDOMPurify() {
   if (typeof window === 'undefined') return null;

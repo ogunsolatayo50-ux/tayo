@@ -43,6 +43,7 @@ export default function VoiceMessageRecorder({
   const animFrameRef = useRef<number | null>(null);
   const startPosRef = useRef({ x: 0, y: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const sentPreviewBlobRef = useRef<Blob | null>(null);
 
   const CANCEL_THRESHOLD = -80;  // px left
   const LOCK_THRESHOLD   = -60;  // px up
@@ -148,15 +149,18 @@ export default function VoiceMessageRecorder({
 
   // Preview send
   useEffect(() => {
-    if (state === "preview" && audioBlob) {
-      onSend(audioBlob, duration);
+    if (state !== "preview" || !audioBlob || sentPreviewBlobRef.current === audioBlob) return;
+    sentPreviewBlobRef.current = audioBlob;
+    onSend(audioBlob, duration);
+    queueMicrotask(() => {
       setAudioBlob(null);
       setAudioUrl(null);
       setState("idle");
       setDuration(0);
       setWaveform([]);
-    }
-  }, [state, audioBlob]);
+      sentPreviewBlobRef.current = null;
+    });
+  }, [state, audioBlob, duration, onSend]);
 
   const fmt = (s: number) => `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
 

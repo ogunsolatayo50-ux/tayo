@@ -5,7 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
-  Request,
+  Request as RequestDecorator,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -19,6 +19,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../../common/types/authenticated-request';
 import { AuthService } from './auth.service';
 
 class SignupDto {
@@ -91,7 +92,7 @@ export class AuthController {
   @Delete('logout')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  logout(@Request() req: any) {
+  logout(@RequestDecorator() req: AuthenticatedRequest) {
     return this.authService.logout(req.user.sub);
   }
 

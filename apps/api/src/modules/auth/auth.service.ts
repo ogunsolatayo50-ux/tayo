@@ -54,13 +54,14 @@ export class AuthService {
 
   // ─── Safe public user shape (never expose hashes or key material) ─────────
   private safeUser(user: Record<string, unknown>) {
-    const {
-      passwordHash: _ph, totpSecret: _ts,
-      encryptedPrivateIdentityKeyBackup: _epk,
-      identityKeyBackupSalt: _iks, identityKeyBackupKdf: _ikk,
-      failedLoginAttempts: _fla, lockedUntil: _lu,
-      ...safe
-    } = user;
+    const safe = { ...user };
+    delete safe.passwordHash;
+    delete safe.totpSecret;
+    delete safe.encryptedPrivateIdentityKeyBackup;
+    delete safe.identityKeyBackupSalt;
+    delete safe.identityKeyBackupKdf;
+    delete safe.failedLoginAttempts;
+    delete safe.lockedUntil;
     return safe;
   }
 
@@ -101,8 +102,15 @@ export class AuthService {
     await this.audit.log(user.id, 'auth.signup', {
       phoneNumber: dto.phoneNumber,
     });
-    const tokens = await this.generateTokens(user.id, user.phoneNumber, user.fullName);
-    return { ...tokens, user: this.safeUser(user as unknown as Record<string, unknown>) };
+    const tokens = await this.generateTokens(
+      user.id,
+      user.phoneNumber,
+      user.fullName,
+    );
+    return {
+      ...tokens,
+      user: this.safeUser(user as unknown as Record<string, unknown>),
+    };
   }
 
   // ─── Login with phone or username ───────────────────────────────────────
@@ -181,7 +189,10 @@ export class AuthService {
       user.phoneNumber,
       user.fullName,
     );
-    return { ...tokens, user: this.safeUser(user as unknown as Record<string, unknown>) };
+    return {
+      ...tokens,
+      user: this.safeUser(user as unknown as Record<string, unknown>),
+    };
   }
 
   // ─── Refresh Token Rotation ──────────────────────────────────────────────

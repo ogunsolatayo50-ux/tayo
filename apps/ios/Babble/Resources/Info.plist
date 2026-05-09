@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>$(DEVELOPMENT_LANGUAGE)</string>
+    <key>CFBundleDisplayName</key>
+    <string>Babble</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>$(PRODUCT_NAME)</string>
+    <key>CFBundlePackageType</key>
+    <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSRequiresIPhoneOS</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Babble needs microphone access to record voice messages and make audio/video calls.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Babble needs camera access for video calls and profile photos.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Babble needs photo library access to share media in chats and stories.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Babble needs permission to save media to your photo library.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>Babble needs contacts access to find your friends on Babble.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Babble uses Face ID to securely unlock your account.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Babble can share your location in chats.</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+        <string>fetch</string>
+        <string>remote-notification</string>
+        <string>voip</string>
+    </array>
+    <key>UIApplicationShortcutItems</key>
+    <array>
+        <dict>
+            <key>UIApplicationShortcutItemIconType</key>
+            <string>UIApplicationShortcutIconTypeMicrophone</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>Voice Message</string>
+            <key>UIApplicationShortcutItemSubtitle</key>
+            <string>Record and send a voice message</string>
+            <key>UIApplicationShortcutItemType</key>
+            <string>voiceMessage</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemIconType</key>
+            <string>UIApplicationShortcutIconTypeCompose</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>New Chat</string>
+            <key>UIApplicationShortcutItemSubtitle</key>
+            <string>Start a new conversation</string>
+            <key>UIApplicationShortcutItemType</key>
+            <string>newChat</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemIconType</key>
+            <string>UIApplicationShortcutIconTypeVideoCall</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>Video Call</string>
+            <key>UIApplicationShortcutItemSubtitle</key>
+            <string>Start a video call</string>
+            <key>UIApplicationShortcutItemType</key>
+            <string>videoCall</string>
+        </dict>
+    </array>
+    <key>UIRequiredDeviceCapabilities</key>
+    <array>
+        <string>armv7</string>
+    </array>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+    </array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <false/>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>localhost</key>
+            <dict>
+                <key>NSAllowsInsecureHTTPLoads</key>
+                <true/>
+                <key>NSTemporaryExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>

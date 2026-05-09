@@ -13,11 +13,59 @@ import { JwtService } from '@nestjs/jwt';
 import { Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { getJwtSecret } from '../../auth/jwt.config';
-import { CallsService, CallSignalEventName } from '../../calls/calls.service';
+import {
+  CallsService,
+  type CallSignalEventName,
+} from '../../calls/calls.service';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
   fullName?: string;
+}
+
+type SocketJwtPayload = {
+  sub: string;
+  fullName?: string;
+};
+
+type IncomingCallSignalPayload = {
+  callId?: unknown;
+  toUserId?: unknown;
+  signal?: unknown;
+  chatId?: unknown;
+  callType?: unknown;
+  fromUserId?: unknown;
+  fromUserName?: unknown;
+  reason?: unknown;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isSocketJwtPayload(value: unknown): value is SocketJwtPayload {
+  return isRecord(value) && typeof value.sub === 'string';
+}
+
+function getSocketAuthToken(client: Socket): string | null {
+  const auth = client.handshake.auth as unknown;
+  if (isRecord(auth) && typeof auth.token === 'string') {
+    return auth.token;
+  }
+
+  const authorizationHeader: unknown = client.handshake.headers.authorization;
+  if (typeof authorizationHeader === 'string') {
+    return authorizationHeader.replace('Bearer ', '');
+  }
+
+  if (Array.isArray(authorizationHeader)) {
+    const authorization: unknown = authorizationHeader[0];
+    return typeof authorization === 'string'
+      ? authorization.replace('Bearer ', '')
+      : null;
+  }
+
+  return null;
 }
 
 // Per-user event rate limiter: sliding window, in-memory
@@ -67,9 +115,7 @@ export class MessagesGateway
   // ─── JWT Validation on Connect ──────────────────────────────────────────
   async handleConnection(client: AuthenticatedSocket) {
     try {
-      const token =
-        client.handshake.auth?.token ||
-        client.handshake.headers?.authorization?.replace('Bearer ', '');
+      const token = getSocketAuthToken(client);
 
       if (!token) {
         this.logger.warn(`WS rejected: no token from ${client.id}`);
@@ -78,9 +124,14 @@ export class MessagesGateway
         return;
       }
 
-      const payload = await this.jwtService.verifyAsync(token, {
+      const payload = await this.jwtService.verifyAsync<
+        Record<string, unknown>
+      >(token, {
         secret: getJwtSecret(),
       });
+      if (!isSocketJwtPayload(payload)) {
+        throw new Error('Invalid socket token payload');
+      }
 
       client.userId = payload.sub;
       client.fullName = payload.fullName;
@@ -89,7 +140,8 @@ export class MessagesGateway
       client.join(`user:${payload.sub}`);
       this.logger.log(`WS connected: user=${payload.sub} socket=${client.id}`);
     } catch (err) {
-      this.logger.warn(`WS auth failed: ${err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`WS auth failed: ${message}`);
       client.emit('error', { message: 'Invalid or expired token' });
       client.disconnect(true);
     }
@@ -199,28 +251,26 @@ export class MessagesGateway
   private async handleCallSignal(
     client: AuthenticatedSocket,
     eventName: CallSignalEventName,
-    data: {
-      callId?: string;
-      toUserId?: string;
-      signal?: unknown;
-      chatId?: string;
-      callType?: string;
-      fromUserId?: string;
-      fromUserName?: string;
-    },
+    data: IncomingCallSignalPayload,
   ) {
     const userId = client.userId;
     if (!userId) return;
     if (this.isRateLimited(userId)) return;
 
-    const callId = typeof data?.callId === 'string' ? data.callId : null;
-    const toUserId = typeof data?.toUserId === 'string' ? data.toUserId : null;
+    const callId = typeof data.callId === 'string' ? data.callId : null;
+    const toUserId = typeof data.toUserId === 'string' ? data.toUserId : null;
     if (!callId || !toUserId) return;
 
     try {
-      await this.callsService.getSignalableSessionForUser(callId, userId, eventName);
+      await this.callsService.getSignalableSessionForUser(
+        callId,
+        userId,
+        eventName,
+      );
     } catch {
-      client.emit('call:error', { message: 'Call session invalid or expired.' });
+      client.emit('call:error', {
+        message: 'Call session invalid or expired.',
+      });
       return;
     }
 
@@ -231,38 +281,68 @@ export class MessagesGateway
     });
   }
 
+  private handleUnknownCallSignal(
+    client: AuthenticatedSocket,
+    eventName: CallSignalEventName,
+    data: unknown,
+  ) {
+    if (!isRecord(data)) return;
+    return this.handleCallSignal(client, eventName, data);
+  }
+
   @SubscribeMessage('call:ring')
-  handleCallRing(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
-    return this.handleCallSignal(c, 'call:ring', d as never);
+  handleCallRing(
+    @ConnectedSocket() c: AuthenticatedSocket,
+    @MessageBody() d: unknown,
+  ) {
+    return this.handleUnknownCallSignal(c, 'call:ring', d);
   }
 
   @SubscribeMessage('call:offer')
-  handleCallOffer(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
-    return this.handleCallSignal(c, 'call:offer', d as never);
+  handleCallOffer(
+    @ConnectedSocket() c: AuthenticatedSocket,
+    @MessageBody() d: unknown,
+  ) {
+    return this.handleUnknownCallSignal(c, 'call:offer', d);
   }
 
   @SubscribeMessage('call:answer')
-  handleCallAnswer(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
-    return this.handleCallSignal(c, 'call:answer', d as never);
+  handleCallAnswer(
+    @ConnectedSocket() c: AuthenticatedSocket,
+    @MessageBody() d: unknown,
+  ) {
+    return this.handleUnknownCallSignal(c, 'call:answer', d);
   }
 
   @SubscribeMessage('call:ice-candidate')
-  handleCallIce(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
-    return this.handleCallSignal(c, 'call:ice-candidate', d as never);
+  handleCallIce(
+    @ConnectedSocket() c: AuthenticatedSocket,
+    @MessageBody() d: unknown,
+  ) {
+    return this.handleUnknownCallSignal(c, 'call:ice-candidate', d);
   }
 
   @SubscribeMessage('call:accept')
-  handleCallAccept(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
-    return this.handleCallSignal(c, 'call:accept', d as never);
+  handleCallAccept(
+    @ConnectedSocket() c: AuthenticatedSocket,
+    @MessageBody() d: unknown,
+  ) {
+    return this.handleUnknownCallSignal(c, 'call:accept', d);
   }
 
   @SubscribeMessage('call:reject')
-  handleCallReject(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
-    return this.handleCallSignal(c, 'call:reject', d as never);
+  handleCallReject(
+    @ConnectedSocket() c: AuthenticatedSocket,
+    @MessageBody() d: unknown,
+  ) {
+    return this.handleUnknownCallSignal(c, 'call:reject', d);
   }
 
   @SubscribeMessage('call:end')
-  handleCallEnd(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
-    return this.handleCallSignal(c, 'call:end', d as never);
+  handleCallEnd(
+    @ConnectedSocket() c: AuthenticatedSocket,
+    @MessageBody() d: unknown,
+  ) {
+    return this.handleUnknownCallSignal(c, 'call:end', d);
   }
 }

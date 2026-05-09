@@ -8,9 +8,9 @@
  * - Call recording
  * - 48kHz audio, opus codec
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Camera, CameraOff, Grid, Maximize2, Mic, MicOff, Monitor,
+  Camera, CameraOff, Grid, Mic, MicOff, Monitor,
   MonitorOff, Phone, PhoneOff, Settings, Users
 } from "lucide-react";
 
@@ -43,7 +43,7 @@ const QUALITY_CONSTRAINTS: Record<Quality, MediaTrackConstraints> = {
 };
 
 export default function VideoConference({
-  chatId, currentUserId, currentUserName, onLeave,
+  currentUserId, currentUserName, onLeave,
 }: VideoConferenceProps) {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -62,24 +62,7 @@ export default function VideoConference({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Start local media
-  useEffect(() => {
-    startLocalMedia();
-    timerRef.current = setInterval(() => setDuration((d) => d + 1), 1000);
-    return () => {
-      localStream?.getTracks().forEach((t) => t.stop());
-      screenStream?.getTracks().forEach((t) => t.stop());
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (localVideoRef.current && localStream) {
-      localVideoRef.current.srcObject = localStream;
-    }
-  }, [localStream]);
-
-  const startLocalMedia = async () => {
+  async function startLocalMedia() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { sampleRate: 48000, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -94,7 +77,26 @@ export default function VideoConference({
     } catch (err) {
       console.error("Media access failed:", err);
     }
-  };
+  }
+
+  // Start local media
+  useEffect(() => {
+    queueMicrotask(() => {
+      void startLocalMedia();
+    });
+    timerRef.current = setInterval(() => setDuration((d) => d + 1), 1000);
+    return () => {
+      localStream?.getTracks().forEach((t) => t.stop());
+      screenStream?.getTracks().forEach((t) => t.stop());
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (localVideoRef.current && localStream) {
+      localVideoRef.current.srcObject = localStream;
+    }
+  }, [localStream]);
 
   const toggleAudio = () => {
     localStream?.getAudioTracks().forEach((t) => { t.enabled = audioMuted; });
@@ -267,16 +269,17 @@ export default function VideoConference({
   );
 }
 
-function ParticipantTile({ participant, isSelf, localVideoRef, large }: {
+function ParticipantTile({ participant, isSelf, localVideoRef }: {
   participant: Participant; isSelf: boolean;
   localVideoRef?: React.RefObject<HTMLVideoElement | null>;
   large?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    const ref = isSelf ? localVideoRef?.current : videoRef.current;
-    if (ref && participant.stream && !isSelf) ref.srcObject = participant.stream;
-  }, [participant.stream]);
+    if (isSelf) return;
+    const video = videoRef.current;
+    if (video && participant.stream) video.srcObject = participant.stream;
+  }, [isSelf, participant.stream]);
 
   return (
     <div className={`relative h-full overflow-hidden rounded-xl bg-[#1C1F28] ${participant.isSpeaking ? "ring-2 ring-[#22C55E]" : ""}`}>

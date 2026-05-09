@@ -15,6 +15,8 @@ const mockPrisma = {
 };
 
 const mockAudit = { log: jest.fn() };
+const anyObject = expect.any(Object) as unknown;
+const anyDate = expect.any(Date) as unknown;
 
 describe('ContactsService', () => {
   let service: ContactsService;
@@ -40,7 +42,13 @@ describe('ContactsService', () => {
         { name: 'Bob', phoneNumber: '+0987654321' },
       ];
       const babbleUsers = [
-        { id: 'user-1', phoneNumber: '+1234567890', fullName: 'Alice', avatarUrl: null, username: null },
+        {
+          id: 'user-1',
+          phoneNumber: '+1234567890',
+          fullName: 'Alice',
+          avatarUrl: null,
+          username: null,
+        },
       ];
 
       mockPrisma.user.findMany.mockResolvedValue(babbleUsers);
@@ -52,11 +60,13 @@ describe('ContactsService', () => {
 
       expect(mockPrisma.user.findMany).toHaveBeenCalledWith({
         where: { phoneNumber: { in: ['+1234567890', '+0987654321'] } },
-        select: expect.any(Object),
+        select: anyObject,
       });
       expect(result.total).toBe(2);
       expect(result.onBabble).toBe(1);
-      expect(mockAudit.log).toHaveBeenCalledWith(ownerId, 'contacts.sync', { count: 2 });
+      expect(mockAudit.log).toHaveBeenCalledWith(ownerId, 'contacts.sync', {
+        count: 2,
+      });
     });
 
     it('strips whitespace from phone numbers', async () => {
@@ -72,7 +82,7 @@ describe('ContactsService', () => {
 
       expect(mockPrisma.user.findMany).toHaveBeenCalledWith({
         where: { phoneNumber: { in: ['+12345678900'] } },
-        select: expect.any(Object),
+        select: anyObject,
       });
     });
   });
@@ -87,7 +97,7 @@ describe('ContactsService', () => {
 
       expect(mockPrisma.contact.findMany).toHaveBeenCalledWith({
         where: { ownerId },
-        include: expect.any(Object),
+        include: anyObject,
         orderBy: { name: 'asc' },
       });
       expect(result).toEqual(mockContacts);
@@ -103,19 +113,31 @@ describe('ContactsService', () => {
 
     it('marks contact as pending and logs invite', async () => {
       const ownerId = 'owner-123';
-      const contact = { id: 'c1', ownerId, phoneNumber: '+1234567890', name: 'Bob' };
+      const contact = {
+        id: 'c1',
+        ownerId,
+        phoneNumber: '+1234567890',
+        name: 'Bob',
+      };
       mockPrisma.contact.findFirst.mockResolvedValue(contact);
-      mockPrisma.contact.update.mockResolvedValue({ ...contact, inviteStatus: 'pending' });
+      mockPrisma.contact.update.mockResolvedValue({
+        ...contact,
+        inviteStatus: 'pending',
+      });
       mockAudit.log.mockResolvedValue(undefined);
 
       const result = await service.inviteContact(ownerId, 'c1');
 
       expect(mockPrisma.contact.update).toHaveBeenCalledWith({
         where: { id: 'c1' },
-        data: { inviteStatus: 'pending', invitedAt: expect.any(Date) },
+        data: { inviteStatus: 'pending', invitedAt: anyDate },
       });
       expect(result).toHaveProperty('message');
-      expect(mockAudit.log).toHaveBeenCalledWith(ownerId, 'contacts.invite_sent', { to: contact.phoneNumber });
+      expect(mockAudit.log).toHaveBeenCalledWith(
+        ownerId,
+        'contacts.invite_sent',
+        { to: contact.phoneNumber },
+      );
     });
   });
 
@@ -127,7 +149,9 @@ describe('ContactsService', () => {
       await service.getBabbleContacts(ownerId);
 
       expect(mockPrisma.contact.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { ownerId, contactUserId: { not: null } } }),
+        expect.objectContaining({
+          where: { ownerId, contactUserId: { not: null } },
+        }),
       );
     });
   });

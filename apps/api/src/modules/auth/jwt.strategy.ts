@@ -28,6 +28,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       select: { id: true, fullName: true, phoneNumber: true, username: true },
     });
     if (!user) throw new UnauthorizedException('User no longer exists');
-    return { ...user, sub: payload.sub };
+    return { ...user, userId: user.id, sub: payload.sub };
   }
 }

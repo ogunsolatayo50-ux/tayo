@@ -2,7 +2,6 @@
 
 import { ReactNode } from "react";
 import Topbar from "./Topbar";
-import Sidebar from "./Sidebar";
 
 type AppShellProps = {
   title?: string;
@@ -12,13 +11,10 @@ type AppShellProps = {
 
 export default function AppShell({ title, children, onNewChat }: AppShellProps) {
   return (
-    <div className="flex h-screen flex-col bg-[#F5F7FA]">
-      <Topbar title={title} onNewChat={onNewChat} />
-      <div className="flex flex-1 overflow-hidden">
-        <Sidebar />
-        <main className="flex-1 overflow-y-auto">
-          {children}
-        </main>
+    <div className="min-h-screen bg-[#F5F7FA]">
+      <div className="flex min-h-screen flex-col">
+        <Topbar title={title} onNewChat={onNewChat} />
+        <main className="flex-1">{children}</main>
       </div>
     </div>
   );

@@ -1,15 +1,22 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 const navItems = [
-  { label: "Dashboard", href: "/dashboard" },
-  { label: "Chats", href: "/chats" },
-  { label: "Stories", href: "#" },
-  { label: "Settings", href: "#" },
+  { label: "Chats",    href: "/chats"    },
+  { label: "Contacts", href: "/contacts" },
+  { label: "Calls",    href: "/calls"    },
+  { label: "Stories",  href: "/stories"  },
+  { label: "Profile",  href: "/profile"  },
+  { label: "Settings", href: "/settings" },
 ];
 
 export default function Sidebar() {
+  const pathname = usePathname();
+
   return (
-    <aside className="hidden w-72 border-r border-[#E5E7EB] bg-white lg:flex lg:flex-col">
+    <aside className="hidden w-72 shrink-0 border-r border-[#E5E7EB] bg-white lg:flex lg:flex-col">
       <div className="border-b border-[#E5E7EB] px-6 py-6">
         <div className="inline-flex items-center rounded-full bg-[#EFFFFD] px-4 py-2 text-sm font-semibold text-[#2A9FD6]">
           Babble
@@ -20,16 +27,23 @@ export default function Sidebar() {
         </p>
       </div>
 
-      <nav className="flex-1 space-y-2 px-4 py-6">
-        {navItems.map((item) => (
-          <Link
-            key={item.label}
-            href={item.href}
-            className="block rounded-2xl px-4 py-3 text-sm font-medium text-[#374151] transition hover:bg-[#F0FDFA] hover:text-[#2A9FD6]"
-          >
-            {item.label}
-          </Link>
-        ))}
+      <nav className="flex-1 space-y-1 px-4 py-6">
+        {navItems.map((item) => {
+          const active = pathname?.startsWith(item.href);
+          return (
+            <Link
+              key={item.label}
+              href={item.href}
+              className={`block rounded-2xl px-4 py-3 text-sm font-medium transition ${
+                active
+                  ? "bg-[#EFF9FF] text-[#2A9FD6]"
+                  : "text-[#374151] hover:bg-[#F0FDFA] hover:text-[#2A9FD6]"
+              }`}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
       </nav>
 
       <div className="border-t border-[#E5E7EB] px-6 py-5">

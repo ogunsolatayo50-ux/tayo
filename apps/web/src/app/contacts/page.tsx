@@ -151,7 +151,7 @@ function ContactCard({
   onInvite,
 }: {
   contact: Contact;
-  onStartChat: (userId: string) => void;
+  onStartChat: (userId: string, name: string) => void;
   onInvite: (contactId: string) => void;
 }) {
   const isOnBabble = !!contact.contactUserId;
@@ -174,7 +174,7 @@ function ContactCard({
       <div className="flex gap-1.5 shrink-0">
         {isOnBabble ? (
           <button
-            onClick={() => onStartChat(contact.contactUserId!)}
+            onClick={() => onStartChat(contact.contactUserId!, contact.name)}
             title="Message"
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EFF8FF] text-[#2A9FD6] transition hover:bg-[#D7EEF7]"
           >
@@ -226,12 +226,14 @@ function FindPeople() {
     debounceRef.current = setTimeout(() => search(q), 350);
   }
 
-  async function startDirectChat(userId: string) {
+  async function startDirectChat(userId: string, name?: string) {
+    const found = results.find((u) => u.id === userId);
+    const chatName = name ?? found?.fullName ?? userId;
     try {
       const res = await apiFetch("/chats", {
         method: "POST",
         auth: true,
-        body: JSON.stringify({ participantId: userId }),
+        body: JSON.stringify({ name: chatName, isGroup: false, members: [userId] }),
       });
       const data = await res.json().catch(() => null) as { id?: string } | null;
       if (res.ok && data?.id) router.push(`/chats/${data.id}`);
@@ -260,7 +262,7 @@ function FindPeople() {
           {results.map((u) => (
             <button
               key={u.id}
-              onClick={() => startDirectChat(u.id)}
+              onClick={() => startDirectChat(u.id, u.fullName)}
               className="flex w-full items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-[#E5E7EB] text-left transition hover:ring-[#2A9FD6]/40"
             >
               <UserAvatar name={u.fullName} avatarUrl={u.avatarUrl} size="md" />
@@ -317,12 +319,14 @@ function ContactsPageContent() {
     }
   }
 
-  async function handleStartChat(userId: string) {
+  async function handleStartChat(userId: string, name?: string) {
+    const contact = contacts.find((c) => c.contactUserId === userId);
+    const chatName = name ?? contact?.name ?? userId;
     try {
       const res = await apiFetch("/chats", {
         method: "POST",
         auth: true,
-        body: JSON.stringify({ participantId: userId }),
+        body: JSON.stringify({ name: chatName, isGroup: false, members: [userId] }),
       });
       const data = await res.json().catch(() => null) as { id?: string } | null;
       if (res.ok && data?.id) router.push(`/chats/${data.id}`);

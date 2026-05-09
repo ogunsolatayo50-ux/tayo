@@ -13,6 +13,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { getJwtSecret } from '../../auth/jwt.config';
+import { CallsService, CallSignalEventName } from '../../calls/calls.service';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -47,6 +48,7 @@ export class MessagesGateway
   constructor(
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
+    private readonly callsService: CallsService,
   ) {}
 
   // ─── Per-user rate limiting ─────────────────────────────────────────────
@@ -191,5 +193,76 @@ export class MessagesGateway
 
   getConnectedUserCount(): number {
     return this.connectedUsers.size;
+  }
+
+  // ─── Call Signal Forwarding ───────────────────────────────────────────────
+  private async handleCallSignal(
+    client: AuthenticatedSocket,
+    eventName: CallSignalEventName,
+    data: {
+      callId?: string;
+      toUserId?: string;
+      signal?: unknown;
+      chatId?: string;
+      callType?: string;
+      fromUserId?: string;
+      fromUserName?: string;
+    },
+  ) {
+    const userId = client.userId;
+    if (!userId) return;
+    if (this.isRateLimited(userId)) return;
+
+    const callId = typeof data?.callId === 'string' ? data.callId : null;
+    const toUserId = typeof data?.toUserId === 'string' ? data.toUserId : null;
+    if (!callId || !toUserId) return;
+
+    try {
+      await this.callsService.getSignalableSessionForUser(callId, userId, eventName);
+    } catch {
+      client.emit('call:error', { message: 'Call session invalid or expired.' });
+      return;
+    }
+
+    this.server.to(`user:${toUserId}`).emit(eventName, {
+      ...data,
+      fromUserId: userId,
+      fromUserName: client.fullName,
+    });
+  }
+
+  @SubscribeMessage('call:ring')
+  handleCallRing(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
+    return this.handleCallSignal(c, 'call:ring', d as never);
+  }
+
+  @SubscribeMessage('call:offer')
+  handleCallOffer(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
+    return this.handleCallSignal(c, 'call:offer', d as never);
+  }
+
+  @SubscribeMessage('call:answer')
+  handleCallAnswer(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
+    return this.handleCallSignal(c, 'call:answer', d as never);
+  }
+
+  @SubscribeMessage('call:ice-candidate')
+  handleCallIce(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
+    return this.handleCallSignal(c, 'call:ice-candidate', d as never);
+  }
+
+  @SubscribeMessage('call:accept')
+  handleCallAccept(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
+    return this.handleCallSignal(c, 'call:accept', d as never);
+  }
+
+  @SubscribeMessage('call:reject')
+  handleCallReject(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
+    return this.handleCallSignal(c, 'call:reject', d as never);
+  }
+
+  @SubscribeMessage('call:end')
+  handleCallEnd(@ConnectedSocket() c: AuthenticatedSocket, @MessageBody() d: unknown) {
+    return this.handleCallSignal(c, 'call:end', d as never);
   }
 }

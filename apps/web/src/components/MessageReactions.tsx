@@ -52,6 +52,48 @@ export default function MessageReactions({
     };
   }, [messageId, reactionCount]);
 
+  // Listen for realtime reaction events
+  useEffect(() => {
+    function onEvent(ev: Event) {
+      const detail = (ev as CustomEvent).detail as {
+        kind: 'added' | 'removed';
+        message_id: string;
+        user_id: string;
+        emoji: string;
+        reaction?: { id: string; created_at: string };
+      };
+      if (detail.message_id !== messageId) return;
+      if (detail.kind === 'added') {
+        setReactions((rs) => {
+          if (
+            rs.some(
+              (r) => r.user_id === detail.user_id && r.emoji === detail.emoji,
+            )
+          )
+            return rs;
+          return [
+            ...rs,
+            {
+              id: detail.reaction?.id ?? `rt-${Date.now()}`,
+              message_id: detail.message_id,
+              user_id: detail.user_id,
+              emoji: detail.emoji,
+              created_at: detail.reaction?.created_at ?? new Date().toISOString(),
+            },
+          ];
+        });
+      } else {
+        setReactions((rs) =>
+          rs.filter(
+            (r) => !(r.user_id === detail.user_id && r.emoji === detail.emoji),
+          ),
+        );
+      }
+    }
+    window.addEventListener('babble:reaction', onEvent);
+    return () => window.removeEventListener('babble:reaction', onEvent);
+  }, [messageId]);
+
   // Group by emoji
   const groups: ReactionGroup[] = Array.from(
     reactions.reduce((m, r) => {

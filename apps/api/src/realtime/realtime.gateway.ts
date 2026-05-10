@@ -229,6 +229,63 @@ export class RealtimeGateway
     }
   }
 
+  @SubscribeMessage('reaction:add')
+  async handleAddReaction(
+    @ConnectedSocket() client: AuthedSocket,
+    @MessageBody() data: { message_id: string; emoji: string },
+  ) {
+    if (!client.userId) return { ok: false, error: 'Not authenticated' };
+    try {
+      const reaction = await this.messagesService.react(
+        data.message_id,
+        client.userId,
+        data.emoji,
+      );
+      const message = await this.messagesService.findById(
+        data.message_id,
+        client.userId,
+      );
+      this.server.to(`chat:${message.chat_id}`).emit('reaction:added', {
+        chat_id: message.chat_id,
+        message_id: data.message_id,
+        user_id: client.userId,
+        emoji: data.emoji,
+        reaction,
+      });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+  }
+
+  @SubscribeMessage('reaction:remove')
+  async handleRemoveReaction(
+    @ConnectedSocket() client: AuthedSocket,
+    @MessageBody() data: { message_id: string; emoji: string },
+  ) {
+    if (!client.userId) return { ok: false, error: 'Not authenticated' };
+    try {
+      const message = await this.messagesService.findById(
+        data.message_id,
+        client.userId,
+      );
+      await this.messagesService.unreact(
+        data.message_id,
+        client.userId,
+        data.emoji,
+      );
+      this.server.to(`chat:${message.chat_id}`).emit('reaction:removed', {
+        chat_id: message.chat_id,
+        message_id: data.message_id,
+        user_id: client.userId,
+        emoji: data.emoji,
+      });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+  }
+
   // Used by other services to broadcast events for messages they save outside
   // the gateway (e.g. via REST controller). Not currently wired but available.
   broadcastNewMessage(chatId: string, message: Message) {

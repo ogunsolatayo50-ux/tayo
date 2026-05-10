@@ -15,6 +15,7 @@ import { UsersService } from './users.service';
 import { User } from '../entities';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Controller('users')
 export class UsersController {
@@ -38,6 +39,29 @@ export class UsersController {
     @Query('q') q: string,
   ): Promise<User[]> {
     return this.usersService.search(q ?? '', me.userId);
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  async getMe(@CurrentUser() me: AuthUser): Promise<User> {
+    const user = await this.usersService.findById(me.userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    return user;
+  }
+
+  @Put('me')
+  @UseGuards(JwtAuthGuard)
+  async updateMe(
+    @CurrentUser() me: AuthUser,
+    @Body() dto: UpdateProfileDto,
+  ): Promise<User> {
+    const updated = await this.usersService.update(me.userId, dto);
+    if (!updated) {
+      throw new NotFoundException('User not found');
+    }
+    return updated;
   }
 
   @Get('stats')

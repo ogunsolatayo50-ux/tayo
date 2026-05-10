@@ -91,7 +91,31 @@ export function connectSocket(): Socket | null {
     },
   );
 
+  socket.on('reaction:added', (payload: ReactionEvent) => {
+    window.dispatchEvent(
+      new CustomEvent('babble:reaction', {
+        detail: { ...payload, kind: 'added' },
+      }),
+    );
+  });
+
+  socket.on('reaction:removed', (payload: ReactionEvent) => {
+    window.dispatchEvent(
+      new CustomEvent('babble:reaction', {
+        detail: { ...payload, kind: 'removed' },
+      }),
+    );
+  });
+
   return socket;
+}
+
+export interface ReactionEvent {
+  chat_id: string;
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  reaction?: { id: string; created_at: string };
 }
 
 export function disconnectSocket() {

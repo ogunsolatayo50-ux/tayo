@@ -274,11 +274,21 @@ export const messages = {
     }),
 };
 
+export interface UpdateProfile {
+  first_name?: string;
+  last_name?: string;
+  bio?: string;
+  avatar_url?: string;
+}
+
 export const users = {
   list: () => api<ApiUser[]>('/users'),
   get: (id: string) => api<ApiUser>(`/users/${id}`),
   search: (q: string) =>
     api<ApiUser[]>(`/users/search?q=${encodeURIComponent(q)}`),
+  me: () => api<ApiUser>('/users/me'),
+  updateMe: (data: UpdateProfile) =>
+    api<ApiUser>('/users/me', { method: 'PUT', body: data }),
 };
 
 export { API_BASE };

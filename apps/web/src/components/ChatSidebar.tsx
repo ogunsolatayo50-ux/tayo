@@ -151,12 +151,20 @@ export default function ChatSidebar() {
     <aside className="w-80 border-r border-slate-800 flex flex-col bg-slate-950/50">
       {/* Header */}
       <header className="flex items-center justify-between p-4 border-b border-slate-800">
-        <div>
-          <div className="text-base font-semibold">
-            {user?.first_name || user?.username || 'You'}
+        <Link
+          href="/profile"
+          className="flex items-center gap-3 hover:opacity-80 transition"
+        >
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center font-semibold flex-shrink-0">
+            {initials(user?.first_name, user?.username ?? 'U')}
           </div>
-          <div className="text-xs text-slate-500">@{user?.username}</div>
-        </div>
+          <div>
+            <div className="text-base font-semibold">
+              {user?.first_name || user?.username || 'You'}
+            </div>
+            <div className="text-xs text-slate-500">@{user?.username}</div>
+          </div>
+        </Link>
         <div className="flex gap-2">
           <button
             onClick={openNewChatPicker}

@@ -7,6 +7,7 @@ import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { ChatsModule } from './chats/chats.module';
 import { MessagesModule } from './messages/messages.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { User, Chat, Message, ChatMember, Reaction } from './entities';
 
 @Module({
@@ -37,6 +38,7 @@ import { User, Chat, Message, ChatMember, Reaction } from './entities';
     UsersModule,
     ChatsModule,
     MessagesModule,
+    RealtimeModule,
   ],
   controllers: [AppController],
   providers: [AppService]

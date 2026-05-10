@@ -1,0 +1,21 @@
+{
+  "name": "babble",
+  "version": "0.0.1",
+  "description": "Babble - WhatsApp/Telegram competitor with E2EE, voice messaging, and intelligent search",
+  "private": true,
+  "scripts": {
+    "dev": "docker-compose up",
+    "dev:down": "docker-compose down",
+    "build": "lerna run build",
+    "test": "lerna run test",
+    "lint": "lerna run lint",
+    "format": "lerna run format"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "lerna": "^7.4.0"
+  }
+}

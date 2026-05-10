@@ -2,120 +2,41 @@
   "expo": {
     "name": "Babble",
     "slug": "babble",
-    "version": "1.0.0",
+    "version": "0.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
+      "backgroundColor": "#ffffff"
+    },
+    "updates": {
+      "fallbackToCacheTimeout": 0
     },
     "assetBundlePatterns": ["**/*"],
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.babble.app",
-      "infoPlist": {
-        "NSMicrophoneUsageDescription": "Babble needs microphone access to record voice messages.",
-        "NSCameraUsageDescription": "Babble needs camera access for video calls and profile photos.",
-        "NSPhotoLibraryUsageDescription": "Babble needs photo library access to share media.",
-        "NSContactsUsageDescription": "Babble needs contacts access to find your friends.",
-        "NSFaceIDUsageDescription": "Babble uses Face ID to secure your account.",
-        "UIBackgroundModes": ["audio", "voip", "fetch", "remote-notification"]
-      },
-      "shortcutItems": [
-        {
-          "id": "com.babble.voiceMessage",
-          "title": "Voice Message",
-          "subtitle": "Record & send a voice message",
-          "iconName": "UIApplicationShortcutIconTypeMicrophone",
-          "type": "voiceMessage"
-        },
-        {
-          "id": "com.babble.newChat",
-          "title": "New Chat",
-          "subtitle": "Start a new conversation",
-          "iconName": "UIApplicationShortcutIconTypeCompose",
-          "type": "newChat"
-        },
-        {
-          "id": "com.babble.videoCall",
-          "title": "Video Call",
-          "subtitle": "Start a video call",
-          "iconName": "UIApplicationShortcutIconTypeVideoCall",
-          "type": "videoCall"
-        }
-      ]
+      "supportsTabletMode": true,
+      "bundleIdentifier": "com.babble.mobile"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#2A9FD6"
+        "backgroundColor": "#ffffff"
       },
-      "package": "com.babble.app",
-      "versionCode": 1,
-      "permissions": [
-        "RECORD_AUDIO",
-        "CAMERA",
-        "READ_CONTACTS",
-        "WRITE_CONTACTS",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE",
-        "VIBRATE",
-        "RECEIVE_BOOT_COMPLETED",
-        "USE_BIOMETRIC",
-        "USE_FINGERPRINT",
-        "FOREGROUND_SERVICE"
-      ],
-      "intentFilters": [
-        {
-          "action": "VIEW",
-          "autoVerify": true,
-          "data": [
-            {
-              "scheme": "https",
-              "host": "babble.app",
-              "pathPrefix": "/chat"
-            }
-          ],
-          "category": ["BROWSABLE", "DEFAULT"]
-        }
-      ]
+      "package": "com.babble.mobile"
     },
     "web": {
-      "favicon": "./assets/favicon.png",
-      "bundler": "metro"
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-router",
-      "expo-notifications",
       [
-        "expo-camera",
+        "expo-build-properties",
         {
-          "cameraPermission": "Babble needs camera access for video calls."
+          "ios": {
+            "useFrameworks": "static"
+          }
         }
-      ],
-      [
-        "expo-contacts",
-        {
-          "contactsPermission": "Babble needs contacts to find your friends."
-        }
-      ],
-      [
-        "expo-local-authentication",
-        {
-          "faceIDPermission": "Babble uses Face ID to secure your account."
-        }
-      ],
-      "expo-secure-store",
-      "lottie-react-native"
-    ],
-    "scheme": "babble",
-    "extra": {
-      "eas": {
-        "projectId": "babble-app-project-id"
-      }
-    },
-    "owner": "babble-team"
+      ]
+    ]
   }
 }

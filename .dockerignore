@@ -1,0 +1,12 @@
+node_modules
+npm-debug.log
+dist
+build
+.next
+coverage
+.git
+.gitignore
+.dockerignore
+.env
+.DS_Store
+*.log

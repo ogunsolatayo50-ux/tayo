@@ -1,31 +1,19 @@
-import "./globals.css";
-import type { Metadata } from "next";
-import AuthProvider from "@/components/auth/AuthProvider";
-import CallProvider from "@/components/calls/CallProvider";
-import AppSettingsProvider from "@/components/settings/AppSettingsProvider";
-import I18nProvider from "@/components/i18n/I18nProvider";
+import type { Metadata } from 'next';
+import '../globals.css';
 
 export const metadata: Metadata = {
-  title: "Babble",
-  description: "Messaging app",
+  title: 'Babble - Messaging App',
+  description: 'A secure messaging app with E2EE, voice messaging, and intelligent search',
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return (
-    <html lang="en" data-scroll-behavior="smooth">
-      <body>
-        <AuthProvider>
-          <AppSettingsProvider>
-            <I18nProvider>
-              <CallProvider>{children}</CallProvider>
-            </I18nProvider>
-          </AppSettingsProvider>
-        </AuthProvider>
-      </body>
+    <html lang="en">
+      <body>{children}</body>
     </html>
   );
 }

@@ -1,98 +1,239 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Babble API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS backend for the Babble messaging application.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Features
 
-## Description
+- 🔐 End-to-end encryption (Signal Protocol)
+- 🗣️ Voice messaging with transcription
+- 🔍 Full-text search with Elasticsearch
+- 💬 Real-time messaging with Socket.IO
+- 🎯 Intelligent message triage
+- 👥 User presence and availability
+- 📁 File storage with MinIO
+- 🔔 Notifications system
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Tech Stack
 
-## Project setup
+- **Framework:** NestJS 10+
+- **Language:** TypeScript 5+
+- **Database:** PostgreSQL 15+
+- **Cache:** Redis 7+
+- **Search:** Elasticsearch 8+
+- **Real-time:** Socket.IO
+- **Encryption:** libsignal
+- **Storage:** MinIO
 
-```bash
-$ npm install
-```
+## Getting Started
 
-## Compile and run the project
+### Prerequisites
 
-```bash
-# development
-$ npm run start
+- Node.js 18+
+- Docker and Docker Compose
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
-```
-
-## Run tests
+### Installation
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm install
 ```
+
+### Environment Variables
+
+Copy `.env.example` to `.env` and configure:
+
+```bash
+cp ../.env.example ../.env
+```
+
+### Development
+
+Start the API in development mode with hot reload:
+
+```bash
+npm run dev
+```
+
+The API will be available at `http://localhost:3001`
+
+### Build
+
+```bash
+npm run build
+```
+
+### Production
+
+```bash
+npm run start:prod
+```
+
+## Testing
+
+```bash
+npm test                 # Run all tests
+npm run test:watch     # Watch mode
+npm run test:cov       # Coverage report
+npm run test:e2e       # End-to-end tests
+```
+
+## Database
+
+### Migrations
+
+```bash
+npm run typeorm migration:create -- -n CreateUsersTable
+npm run typeorm migration:run
+npm run typeorm migration:revert
+```
+
+### Seeds
+
+```bash
+npm run seed
+```
+
+## Project Structure
+
+```
+src/
+├── modules/
+│   ├── auth/           # Authentication
+│   ├── users/          # User management
+│   ├── chats/          # Chat management
+│   ├── messages/       # Messaging
+│   ├── encryption/     # E2EE encryption
+│   ├── voice/          # Voice messaging
+│   ├── search/         # Search functionality
+│   ├── presence/       # User presence
+│   └── files/          # File management
+├── config/             # Configuration
+├── guards/             # Auth guards
+├── filters/            # Exception filters
+├── interceptors/       # Custom interceptors
+├── decorators/         # Custom decorators
+├── app.controller.ts   # Main controller
+├── app.service.ts      # Main service
+├── app.module.ts       # Main module
+└── main.ts             # Entry point
+```
+
+## API Endpoints
+
+### Authentication
+
+- `POST /auth/send-otp` - Send OTP via SMS
+- `POST /auth/verify-otp` - Verify OTP and login
+- `POST /auth/refresh` - Refresh JWT token
+
+### Users
+
+- `GET /users/:id` - Get user profile
+- `PUT /users/:id` - Update profile
+- `GET /users/contacts` - Get contact list
+- `PUT /users/:id/presence` - Update presence status
+
+### Chats
+
+- `GET /chats` - List user chats
+- `POST /chats` - Create new chat
+- `GET /chats/:id` - Get chat details
+- `PUT /chats/:id` - Update chat
+- `DELETE /chats/:id` - Delete chat
+
+### Messages
+
+- `GET /chats/:chatId/messages` - Get messages
+- `POST /messages` - Send message
+- `DELETE /messages/:id` - Delete message
+- `POST /messages/:id/reactions` - Add reaction
+
+### Search
+
+- `GET /search/messages` - Search messages
+- `GET /search/chats` - Search chats
+
+### Voice
+
+- `POST /voice/upload` - Upload voice message
+- `GET /voice/:id/transcript` - Get transcript
+
+## WebSocket Events
+
+### Client → Server
+
+- `chat:join` - Join chat room
+- `chat:leave` - Leave chat room
+- `message:send` - Send message
+- `typing:start` - User started typing
+- `typing:stop` - User stopped typing
+- `reaction:add` - Add message reaction
+
+### Server → Client
+
+- `message:new` - New message received
+- `message:updated` - Message edited
+- `message:deleted` - Message deleted
+- `typing:start` - User typing indicator
+- `typing:stop` - User stopped typing
+- `presence:updated` - User presence changed
+- `reaction:added` - Reaction added to message
+
+## Performance
+
+### Targets
+
+- Message delivery: < 500ms (p95)
+- Search latency: < 200ms for 1M messages
+- API response: < 100ms (p95)
+- Uptime: 99.9%
+
+### Optimization
+
+- Database indexing on frequently queried columns
+- Redis caching for session and presence data
+- Message queue (Bull) for async jobs
+- Elasticsearch for efficient searching
+- Database partitioning for large tables
+
+## Security
+
+- JWT-based authentication
+- Rate limiting on sensitive endpoints
+- CORS configuration
+- Request validation with Zod
+- Encrypted password storage (bcrypt)
+- SQL injection prevention via ORM
+- XSS protection headers
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+### Docker
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+docker build -t babble-api .
+docker run -p 3001:3001 babble-api
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### Docker Compose
 
-## Resources
+```bash
+docker-compose up api
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+## Monitoring
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+- Prometheus metrics at `/metrics`
+- Grafana dashboards for visualization
+- Winston logging
+- Sentry error tracking
 
-## Support
+## Contributing
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+1. Create feature branch: `git checkout -b feature/name`
+2. Commit changes: `git commit -am 'Add feature'`
+3. Push to branch: `git push origin feature/name`
+4. Create Pull Request
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+UNLICENSED

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import ChatSidebar from '../../../components/ChatSidebar';
+import MessageReactions from '../../../components/MessageReactions';
 import {
   chats as chatsApi,
   messages as messagesApi,
@@ -53,6 +54,7 @@ export default function ChatViewPage() {
   const setMessages = useChatStore((s) => s.setMessages);
   const appendMessage = useChatStore((s) => s.appendMessage);
   const typingByChat = useChatStore((s) => s.typingByChat);
+  const presence = useChatStore((s) => s.presence);
 
   const [chat, setChat] = useState<Chat | null>(null);
   const [members, setMembers] = useState<
@@ -134,7 +136,25 @@ export default function ChatViewPage() {
       return `${members.length} member${members.length === 1 ? '' : 's'}`;
     }
     const other = members.find((m) => m.user_id !== user?.id)?.user;
-    return other ? `@${other.username}` : '';
+    if (!other) return '';
+    const p = presence[other.id];
+    if (p?.online) return 'online';
+    if (p?.last_seen_at) {
+      return `last seen ${new Date(p.last_seen_at).toLocaleString([], {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })}`;
+    }
+    return `@${other.username}`;
+  }
+
+  function isOtherOnline(): boolean {
+    if (!chat || chat.chat_type !== 'direct') return false;
+    const other = members.find((m) => m.user_id !== user?.id)?.user;
+    if (!other) return false;
+    return Boolean(presence[other.id]?.online);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -214,8 +234,16 @@ export default function ChatViewPage() {
             <div className="text-slate-500">Loading…</div>
           ) : (
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center font-semibold">
-                {chatTitle().slice(0, 2).toUpperCase()}
+              <div className="relative">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center font-semibold">
+                  {chatTitle().slice(0, 2).toUpperCase()}
+                </div>
+                {isOtherOnline() && (
+                  <span
+                    className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-slate-950"
+                    title="Online"
+                  />
+                )}
               </div>
               <div>
                 <div className="font-semibold">{chatTitle()}</div>
@@ -265,23 +293,32 @@ export default function ChatViewPage() {
                     </div>
                   )}
                   <div
-                    className={`flex ${isMine ? 'justify-end' : 'justify-start'} animate-fade-in`}
+                    className={`flex ${isMine ? 'justify-end' : 'justify-start'} animate-fade-in group`}
                   >
-                    <div
-                      className={`max-w-[75%] ${isMine ? 'message-bubble' : 'message-bubble-other'} rounded-2xl px-4 py-2`}
-                    >
-                      {showSender && (
-                        <div className="text-xs font-medium text-blue-300 mb-0.5">
-                          {senderLabel(m)}
+                    <div className={`max-w-[75%] flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+                      <div
+                        className={`${isMine ? 'message-bubble' : 'message-bubble-other'} rounded-2xl px-4 py-2`}
+                      >
+                        {showSender && (
+                          <div className="text-xs font-medium text-blue-300 mb-0.5">
+                            {senderLabel(m)}
+                          </div>
+                        )}
+                        <div className="text-sm whitespace-pre-wrap break-words">
+                          {m.content}
                         </div>
+                        <div className="text-[10px] opacity-60 mt-1 text-right">
+                          {timeShort(m.created_at)}
+                          {m.status === 'sending' && ' · sending…'}
+                        </div>
+                      </div>
+                      {!m.id.startsWith('tmp-') && (
+                        <MessageReactions
+                          messageId={m.id}
+                          reactionCount={m.reaction_count}
+                          isMine={isMine}
+                        />
                       )}
-                      <div className="text-sm whitespace-pre-wrap break-words">
-                        {m.content}
-                      </div>
-                      <div className="text-[10px] opacity-60 mt-1 text-right">
-                        {timeShort(m.created_at)}
-                        {m.status === 'sending' && ' · sending…'}
-                      </div>
                     </div>
                   </div>
                 </div>

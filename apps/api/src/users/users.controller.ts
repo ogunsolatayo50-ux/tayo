@@ -8,9 +8,13 @@ import {
   Delete,
   HttpCode,
   NotFoundException,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { User } from '../entities';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
 
 @Controller('users')
 export class UsersController {
@@ -25,6 +29,15 @@ export class UsersController {
   @Get()
   async findAll(): Promise<User[]> {
     return this.usersService.findAll();
+  }
+
+  @Get('search')
+  @UseGuards(JwtAuthGuard)
+  async search(
+    @CurrentUser() me: AuthUser,
+    @Query('q') q: string,
+  ): Promise<User[]> {
+    return this.usersService.search(q ?? '', me.userId);
   }
 
   @Get('stats')

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, Not, ILike } from 'typeorm';
 import { User, UserStatus } from '../entities';
 
 @Injectable()
@@ -38,6 +38,31 @@ export class UsersService {
     return this.usersRepository.findOne({
       where: { username },
     });
+  }
+
+  /**
+   * Search users by username, first name, last name, or phone number.
+   * Excludes the calling user. Limited to 20 results.
+   */
+  async search(query: string, excludeUserId?: string): Promise<User[]> {
+    const trimmed = (query ?? '').trim();
+    if (!trimmed) return [];
+
+    const term = `%${trimmed}%`;
+    const qb = this.usersRepository
+      .createQueryBuilder('user')
+      .where(
+        '(user.username ILIKE :term OR user.first_name ILIKE :term OR user.last_name ILIKE :term OR user.phone_number ILIKE :term)',
+        { term },
+      )
+      .andWhere('user.status != :banned', { banned: UserStatus.BANNED })
+      .orderBy('user.username', 'ASC')
+      .limit(20);
+
+    if (excludeUserId) {
+      qb.andWhere('user.id != :excludeUserId', { excludeUserId });
+    }
+    return qb.getMany();
   }
 
   async update(id: string, userData: Partial<User>): Promise<User | null> {

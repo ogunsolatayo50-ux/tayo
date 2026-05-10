@@ -35,9 +35,14 @@ export default function ChatSidebar() {
   const addOrUpdateChat = useChatStore((s) => s.addOrUpdateChat);
 
   const [showNewChat, setShowNewChat] = useState(false);
-  const [allUsers, setAllUsers] = useState<ApiUser[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<ApiUser[]>([]);
   const [loadingChats, setLoadingChats] = useState(true);
   const [chatsError, setChatsError] = useState<string | null>(null);
+  const [groupMode, setGroupMode] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [selectedMembers, setSelectedMembers] = useState<ApiUser[]>([]);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,18 +64,70 @@ export default function ChatSidebar() {
     };
   }, [setChats]);
 
-  async function openNewChatPicker() {
+  function openNewChatPicker() {
     setShowNewChat((v) => !v);
-    if (allUsers.length === 0) {
-      try {
-        const list = await usersApi.list();
-        setAllUsers(list);
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.warn('Failed to load users:', err);
-      }
+    setSearchQuery('');
+    setSearchResults([]);
+    setGroupMode(false);
+    setGroupName('');
+    setSelectedMembers([]);
+  }
+
+  function toggleGroupMode() {
+    setGroupMode((v) => !v);
+    setSelectedMembers([]);
+    setGroupName('');
+  }
+
+  function toggleMember(u: ApiUser) {
+    setSelectedMembers((prev) =>
+      prev.find((m) => m.id === u.id)
+        ? prev.filter((m) => m.id !== u.id)
+        : [...prev, u],
+    );
+  }
+
+  async function createGroup() {
+    if (selectedMembers.length === 0 || !groupName.trim()) return;
+    setCreating(true);
+    try {
+      const chat = await chatsApi.createGroup(
+        groupName.trim(),
+        selectedMembers.map((m) => m.id),
+      );
+      addOrUpdateChat(chat);
+      setShowNewChat(false);
+      setGroupMode(false);
+      setSelectedMembers([]);
+      setGroupName('');
+      router.push(`/chats/${chat.id}`);
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('Failed to create group:', err);
+    } finally {
+      setCreating(false);
     }
   }
+
+  // Debounced search
+  useEffect(() => {
+    if (!showNewChat) return;
+    const q = searchQuery.trim();
+    if (q.length === 0) {
+      setSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const results = await usersApi.search(q);
+        setSearchResults(results);
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.warn('Search failed:', err);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery, showNewChat]);
 
   async function startDirectChat(otherUserId: string) {
     if (otherUserId === user?.id) return;
@@ -121,17 +178,76 @@ export default function ChatSidebar() {
       {/* New chat picker */}
       {showNewChat && (
         <div className="p-3 border-b border-slate-800 bg-slate-900/40">
-          <div className="text-xs text-slate-400 mb-2 px-1">
-            Start a chat with…
+          <div className="flex gap-1 mb-2">
+            <button
+              onClick={() => setGroupMode(false)}
+              className={`flex-1 text-xs px-3 py-1.5 rounded transition ${
+                !groupMode
+                  ? 'bg-slate-700 text-white'
+                  : 'bg-transparent text-slate-400 hover:text-white'
+              }`}
+            >
+              Direct
+            </button>
+            <button
+              onClick={toggleGroupMode}
+              className={`flex-1 text-xs px-3 py-1.5 rounded transition ${
+                groupMode
+                  ? 'bg-slate-700 text-white'
+                  : 'bg-transparent text-slate-400 hover:text-white'
+              }`}
+            >
+              Group
+            </button>
           </div>
+
+          {groupMode && (
+            <input
+              className="input mb-2"
+              placeholder="Group name"
+              value={groupName}
+              onChange={(e) => setGroupName(e.target.value)}
+            />
+          )}
+
+          {groupMode && selectedMembers.length > 0 && (
+            <div className="flex flex-wrap gap-1 mb-2">
+              {selectedMembers.map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => toggleMember(m)}
+                  className="text-xs px-2 py-1 rounded-full bg-blue-500/20 border border-blue-500/40 text-blue-300 hover:bg-blue-500/30 transition"
+                >
+                  {m.first_name || m.username} ✕
+                </button>
+              ))}
+            </div>
+          )}
+
+          <input
+            className="input mb-2"
+            placeholder={
+              groupMode
+                ? 'Search to add members…'
+                : 'Search by name, username, or phone…'
+            }
+            autoFocus
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+
           <div className="space-y-1 max-h-64 overflow-y-auto">
-            {allUsers
-              .filter((u) => u.id !== user?.id)
-              .map((u) => (
+            {searchResults.map((u) => {
+              const selected = selectedMembers.some((m) => m.id === u.id);
+              return (
                 <button
                   key={u.id}
-                  onClick={() => startDirectChat(u.id)}
-                  className="w-full flex items-center gap-3 px-2 py-2 rounded-md hover:bg-slate-800 text-left transition"
+                  onClick={() =>
+                    groupMode ? toggleMember(u) : startDirectChat(u.id)
+                  }
+                  className={`w-full flex items-center gap-3 px-2 py-2 rounded-md text-left transition ${
+                    selected ? 'bg-blue-500/15' : 'hover:bg-slate-800'
+                  }`}
                 >
                   <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-xs font-semibold">
                     {initials(u.first_name, u.username)}
@@ -144,15 +260,48 @@ export default function ChatSidebar() {
                       @{u.username}
                     </div>
                   </div>
+                  {groupMode && selected && (
+                    <span className="text-blue-400 text-xs">✓</span>
+                  )}
                 </button>
-              ))}
-            {allUsers.filter((u) => u.id !== user?.id).length === 0 && (
+              );
+            })}
+            {searchQuery.trim().length > 0 && searchResults.length === 0 && (
               <div className="text-sm text-slate-500 text-center py-4">
-                No other users yet. Register another account in a different
-                browser to test.
+                No matches for &quot;{searchQuery}&quot;
+              </div>
+            )}
+            {searchQuery.trim().length === 0 && !groupMode && (
+              <div className="text-sm text-slate-500 text-center py-4">
+                Type a name, username, or phone number.
+              </div>
+            )}
+            {searchQuery.trim().length === 0 && groupMode && selectedMembers.length === 0 && (
+              <div className="text-sm text-slate-500 text-center py-4">
+                Search to add members to your group.
               </div>
             )}
           </div>
+
+          {groupMode && (
+            <button
+              onClick={createGroup}
+              disabled={
+                !groupName.trim() ||
+                selectedMembers.length === 0 ||
+                creating
+              }
+              className="btn-primary w-full mt-2 text-sm"
+            >
+              {creating
+                ? 'Creating…'
+                : `Create group${
+                    selectedMembers.length > 0
+                      ? ` (${selectedMembers.length})`
+                      : ''
+                  }`}
+            </button>
+          )}
         </div>
       )}
 

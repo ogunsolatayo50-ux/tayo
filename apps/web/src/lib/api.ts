@@ -237,6 +237,15 @@ export const chats = {
     ),
 };
 
+export interface Reaction {
+  id: string;
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  created_at: string;
+  user?: ApiUser;
+}
+
 export const messages = {
   list: (chatId: string, opts: { limit?: number; before?: string } = {}) => {
     const qs = new URLSearchParams();
@@ -252,16 +261,24 @@ export const messages = {
       method: 'POST',
       body: { content },
     }),
+  listReactions: (messageId: string) =>
+    api<Reaction[]>(`/messages/${messageId}/reactions`),
   react: (messageId: string, emoji: string) =>
-    api(`/messages/${messageId}/reactions`, {
+    api<Reaction>(`/messages/${messageId}/reactions`, {
       method: 'POST',
       body: { emoji },
+    }),
+  unreact: (messageId: string, emoji: string) =>
+    api(`/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`, {
+      method: 'DELETE',
     }),
 };
 
 export const users = {
   list: () => api<ApiUser[]>('/users'),
   get: (id: string) => api<ApiUser>(`/users/${id}`),
+  search: (q: string) =>
+    api<ApiUser[]>(`/users/search?q=${encodeURIComponent(q)}`),
 };
 
 export { API_BASE };

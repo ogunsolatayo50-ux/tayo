@@ -5,6 +5,8 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
+import { ChatsModule } from './chats/chats.module';
+import { MessagesModule } from './messages/messages.module';
 import { User, Chat, Message, ChatMember, Reaction } from './entities';
 
 @Module({
@@ -33,6 +35,8 @@ import { User, Chat, Message, ChatMember, Reaction } from './entities';
     }),
     AuthModule,
     UsersModule,
+    ChatsModule,
+    MessagesModule,
   ],
   controllers: [AppController],
   providers: [AppService]

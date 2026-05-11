@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct LoginView: View {
-    let onLogin: () -> Void
     let onShowSignup: () -> Void
+    @EnvironmentObject private var appModel: TaredAppModel
+    @State private var email = ""
+    @State private var password = ""
 
     var body: some View {
         TaredScreen {
@@ -21,11 +23,28 @@ struct LoginView: View {
                     VStack(spacing: TaredTheme.Spacing.md) {
                         Text("Welcome back")
                             .font(TaredTheme.Typography.sectionTitle)
-                        Text("Login wiring arrives with the approved auth task.")
-                            .font(TaredTheme.Typography.body)
-                            .foregroundStyle(TaredTheme.Colors.textSecondary)
-                            .multilineTextAlignment(.center)
-                        TaredPrimaryButton(title: "Preview Shell", systemImage: "arrow.right.circle.fill", action: onLogin)
+                        TextField("Email", text: $email)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.emailAddress)
+                            .textContentType(.username)
+                            .taredFieldStyle()
+                        SecureField("Password", text: $password)
+                            .textContentType(.password)
+                            .taredFieldStyle()
+                        if let errorMessage = appModel.errorMessage {
+                            Text(errorMessage)
+                                .font(TaredTheme.Typography.caption)
+                                .foregroundStyle(TaredTheme.Colors.accentSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        TaredPrimaryButton(
+                            title: appModel.isLoading ? "Signing in..." : "Sign in",
+                            systemImage: "arrow.right.circle.fill"
+                        ) {
+                            Task {
+                                await appModel.login(email: email, password: password)
+                            }
+                        }
                         Button("Create alpha account", action: onShowSignup)
                             .foregroundStyle(TaredTheme.Colors.accentPrimary)
                     }
@@ -39,6 +58,6 @@ struct LoginView: View {
 }
 
 #Preview {
-    LoginView(onLogin: {}, onShowSignup: {})
+    LoginView(onShowSignup: {})
+        .environmentObject(TaredAppModel())
 }
-

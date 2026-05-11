@@ -93,3 +93,23 @@ struct TaredPlaceholderRow: View {
     }
 }
 
+private struct TaredFieldModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, TaredTheme.Spacing.md)
+            .padding(.vertical, 12)
+            .background(TaredTheme.Colors.surfaceRaised.opacity(0.86))
+            .clipShape(RoundedRectangle(cornerRadius: TaredTheme.Radius.control, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: TaredTheme.Radius.control, style: .continuous)
+                    .stroke(TaredTheme.Colors.borderSoft, lineWidth: 1)
+            }
+            .foregroundStyle(TaredTheme.Colors.textPrimary)
+    }
+}
+
+extension View {
+    func taredFieldStyle() -> some View {
+        modifier(TaredFieldModifier())
+    }
+}

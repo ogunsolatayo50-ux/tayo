@@ -21,6 +21,11 @@
 		100000000000000000000012 /* StoriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012 /* StoriesView.swift */; };
 		100000000000000000000013 /* CallsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013 /* CallsView.swift */; };
 		100000000000000000000014 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000014 /* Assets.xcassets */; };
+		100000000000000000000015 /* TaredAppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000016 /* TaredAppModel.swift */; };
+		100000000000000000000016 /* TaredAPIModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000017 /* TaredAPIModels.swift */; };
+		100000000000000000000017 /* TaredAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000018 /* TaredAPIClient.swift */; };
+		100000000000000000000018 /* TaredSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* TaredSessionStore.swift */; };
+		100000000000000000000019 /* TaredRealtimeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* TaredRealtimeClient.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -39,6 +44,11 @@
 		200000000000000000000013 /* CallsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallsView.swift; sourceTree = "<group>"; };
 		200000000000000000000014 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		200000000000000000000015 /* Tared.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tared.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		200000000000000000000016 /* TaredAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredAppModel.swift; sourceTree = "<group>"; };
+		200000000000000000000017 /* TaredAPIModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredAPIModels.swift; sourceTree = "<group>"; };
+		200000000000000000000018 /* TaredAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredAPIClient.swift; sourceTree = "<group>"; };
+		200000000000000000000019 /* TaredSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredSessionStore.swift; sourceTree = "<group>"; };
+		200000000000000000000020 /* TaredRealtimeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredRealtimeClient.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -74,6 +84,9 @@
 				400000000000000000000004 /* App */,
 				400000000000000000000005 /* Navigation */,
 				400000000000000000000006 /* DesignSystem */,
+				400000000000000000000013 /* Networking */,
+				400000000000000000000014 /* Session */,
+				400000000000000000000015 /* Realtime */,
 				400000000000000000000007 /* Features */,
 				200000000000000000000014 /* Assets.xcassets */,
 			);
@@ -85,6 +98,7 @@
 			children = (
 				200000000000000000000001 /* TaredApp.swift */,
 				200000000000000000000002 /* TaredAppRootView.swift */,
+				200000000000000000000016 /* TaredAppModel.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -159,6 +173,31 @@
 				200000000000000000000013 /* CallsView.swift */,
 			);
 			path = Calls;
+			sourceTree = "<group>";
+		};
+		400000000000000000000013 /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000017 /* TaredAPIModels.swift */,
+				200000000000000000000018 /* TaredAPIClient.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		400000000000000000000014 /* Session */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000019 /* TaredSessionStore.swift */,
+			);
+			path = Session;
+			sourceTree = "<group>";
+		};
+		400000000000000000000015 /* Realtime */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000020 /* TaredRealtimeClient.swift */,
+			);
+			path = Realtime;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -243,6 +282,11 @@
 				100000000000000000000011 /* ProfileSettingsView.swift in Sources */,
 				100000000000000000000012 /* StoriesView.swift in Sources */,
 				100000000000000000000013 /* CallsView.swift in Sources */,
+				100000000000000000000015 /* TaredAppModel.swift in Sources */,
+				100000000000000000000016 /* TaredAPIModels.swift in Sources */,
+				100000000000000000000017 /* TaredAPIClient.swift in Sources */,
+				100000000000000000000018 /* TaredSessionStore.swift in Sources */,
+				100000000000000000000019 /* TaredRealtimeClient.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -357,4 +401,3 @@
 	};
 	rootObject = 700000000000000000000001 /* Project object */;
 }
-

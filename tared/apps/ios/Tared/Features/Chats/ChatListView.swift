@@ -1,20 +1,69 @@
 import SwiftUI
 
 struct ChatListView: View {
-    private let previewChats = [
-        ("Ari", "Direct chat placeholder", "bubble.left.fill"),
-        ("Sam", "Realtime text arrives on Day 2", "bolt.horizontal.circle.fill"),
-        ("Mira", "Voice, GIFs, and reactions arrive later", "waveform.circle.fill")
-    ]
+    @EnvironmentObject private var appModel: TaredAppModel
+    @State private var searchQuery = ""
 
     var body: some View {
         TaredScreen {
             ScrollView {
                 VStack(spacing: TaredTheme.Spacing.md) {
-                    ForEach(previewChats, id: \.0) { chat in
-                        NavigationLink(value: AppRoute.directChat(conversationId: chat.0.lowercased())) {
+                    TaredGlassCard {
+                        VStack(alignment: .leading, spacing: TaredTheme.Spacing.sm) {
+                            Text("Start a direct chat")
+                                .font(TaredTheme.Typography.sectionTitle)
+                            HStack {
+                                TextField("Search testers", text: $searchQuery)
+                                    .textInputAutocapitalization(.never)
+                                    .taredFieldStyle()
+                                Button {
+                                    Task {
+                                        await appModel.searchUsers(query: searchQuery)
+                                    }
+                                } label: {
+                                    Image(systemName: "magnifyingglass")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(TaredTheme.Colors.accentPrimary)
+                            }
+
+                            ForEach(appModel.userSearchResults) { user in
+                                Button {
+                                    Task {
+                                        await appModel.createDirectConversation(with: user)
+                                        await appModel.refreshConversations()
+                                    }
+                                } label: {
+                                    TaredPlaceholderRow(
+                                        title: user.displayName,
+                                        subtitle: user.email,
+                                        systemImage: "person.crop.circle.badge.plus"
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    if appModel.isLoading {
+                        ProgressView()
+                            .tint(TaredTheme.Colors.accentPrimary)
+                    }
+
+                    if let errorMessage = appModel.errorMessage {
+                        Text(errorMessage)
+                            .font(TaredTheme.Typography.caption)
+                            .foregroundStyle(TaredTheme.Colors.accentSecondary)
+                    }
+
+                    ForEach(appModel.conversations) { conversation in
+                        NavigationLink(value: AppRoute.directChat(conversationId: conversation.id)) {
                             TaredGlassCard {
-                                TaredPlaceholderRow(title: chat.0, subtitle: chat.1, systemImage: chat.2)
+                                TaredPlaceholderRow(
+                                    title: conversation.title(for: appModel.currentUser?.id),
+                                    subtitle: conversation.lastMessage?.body?.text ?? "No messages yet",
+                                    systemImage: "bubble.left.and.bubble.right.fill"
+                                )
                             }
                         }
                         .buttonStyle(.plain)
@@ -27,6 +76,9 @@ struct ChatListView: View {
                     DirectChatView(conversationId: conversationId)
                 }
             }
+            .task {
+                await appModel.refreshConversations()
+            }
         }
     }
 }
@@ -34,6 +86,6 @@ struct ChatListView: View {
 #Preview {
     NavigationStack {
         ChatListView()
+            .environmentObject(TaredAppModel())
     }
 }
-

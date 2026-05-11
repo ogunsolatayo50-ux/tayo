@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ProfileSettingsView: View {
+    @EnvironmentObject private var appModel: TaredAppModel
+
     var body: some View {
         TaredScreen {
             VStack(spacing: TaredTheme.Spacing.md) {
@@ -9,9 +11,9 @@ struct ProfileSettingsView: View {
                         Image(systemName: "person.crop.circle.fill")
                             .font(.system(size: 72))
                             .foregroundStyle(TaredTheme.Colors.accentPrimary)
-                        Text("Tared Profile")
+                        Text(appModel.currentUser?.displayName ?? "Tared Profile")
                             .font(TaredTheme.Typography.sectionTitle)
-                        Text("Settings, frames, and theme selection are scaffolded for later implementation.")
+                        Text(appModel.currentUser?.email ?? "Settings, frames, and theme selection are scaffolded for later implementation.")
                             .font(TaredTheme.Typography.body)
                             .foregroundStyle(TaredTheme.Colors.textSecondary)
                             .multilineTextAlignment(.center)
@@ -23,6 +25,11 @@ struct ProfileSettingsView: View {
                     VStack(spacing: TaredTheme.Spacing.md) {
                         TaredPlaceholderRow(title: "Dark Blue Futuristic", subtitle: "Default alpha theme", systemImage: "moon.stars.fill")
                         TaredPlaceholderRow(title: "Frame options", subtitle: "Premium identity styling arrives later", systemImage: "square.on.circle.fill")
+                        TaredPrimaryButton(title: "Sign out", systemImage: "rectangle.portrait.and.arrow.right") {
+                            Task {
+                                await appModel.logout()
+                            }
+                        }
                     }
                 }
 
@@ -34,5 +41,5 @@ struct ProfileSettingsView: View {
 
 #Preview {
     ProfileSettingsView()
+        .environmentObject(TaredAppModel())
 }
-

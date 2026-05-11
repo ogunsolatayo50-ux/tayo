@@ -1,13 +1,13 @@
 import SwiftUI
 
 struct TaredAppRootView: View {
-    @State private var isAuthenticated = false
+    @StateObject private var appModel = TaredAppModel()
     @State private var authMode: AuthMode = .login
     @State private var selectedTab: AppTab = .chats
 
     var body: some View {
         Group {
-            if isAuthenticated {
+            if appModel.isAuthenticated {
                 TabView(selection: $selectedTab) {
                     ForEach(AppTab.allCases) { tab in
                         NavigationStack {
@@ -26,17 +26,19 @@ struct TaredAppRootView: View {
                     switch authMode {
                     case .login:
                         LoginView(
-                            onLogin: { isAuthenticated = true },
                             onShowSignup: { authMode = .signup }
                         )
                     case .signup:
                         SignupView(
-                            onSignup: { isAuthenticated = true },
                             onShowLogin: { authMode = .login }
                         )
                     }
                 }
             }
+        }
+        .environmentObject(appModel)
+        .task {
+            await appModel.restoreSession()
         }
     }
 }
@@ -49,4 +51,3 @@ private enum AuthMode {
 #Preview {
     TaredAppRootView()
 }
-

@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct SignupView: View {
-    let onSignup: () -> Void
     let onShowLogin: () -> Void
+    @EnvironmentObject private var appModel: TaredAppModel
+    @State private var displayName = ""
+    @State private var email = ""
+    @State private var password = ""
 
     var body: some View {
         TaredScreen {
@@ -13,11 +16,31 @@ struct SignupView: View {
                     VStack(spacing: TaredTheme.Spacing.md) {
                         Text("Create Tared account")
                             .font(TaredTheme.Typography.sectionTitle)
-                        Text("Signup fields and secure session storage arrive with the approved auth task.")
-                            .font(TaredTheme.Typography.body)
-                            .foregroundStyle(TaredTheme.Colors.textSecondary)
-                            .multilineTextAlignment(.center)
-                        TaredPrimaryButton(title: "Preview App", systemImage: "sparkles", action: onSignup)
+                        TextField("Display name", text: $displayName)
+                            .textContentType(.name)
+                            .taredFieldStyle()
+                        TextField("Email", text: $email)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.emailAddress)
+                            .textContentType(.username)
+                            .taredFieldStyle()
+                        SecureField("Password", text: $password)
+                            .textContentType(.newPassword)
+                            .taredFieldStyle()
+                        if let errorMessage = appModel.errorMessage {
+                            Text(errorMessage)
+                                .font(TaredTheme.Typography.caption)
+                                .foregroundStyle(TaredTheme.Colors.accentSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        TaredPrimaryButton(
+                            title: appModel.isLoading ? "Creating..." : "Create account",
+                            systemImage: "sparkles"
+                        ) {
+                            Task {
+                                await appModel.signup(email: email, password: password, displayName: displayName)
+                            }
+                        }
                         Button("I already have an account", action: onShowLogin)
                             .foregroundStyle(TaredTheme.Colors.accentPrimary)
                     }
@@ -30,6 +53,6 @@ struct SignupView: View {
 }
 
 #Preview {
-    SignupView(onSignup: {}, onShowLogin: {})
+    SignupView(onShowLogin: {})
+        .environmentObject(TaredAppModel())
 }
-

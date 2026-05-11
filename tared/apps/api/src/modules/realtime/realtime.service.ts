@@ -48,6 +48,38 @@ export class RealtimeService {
   emitStoryDeleted(storyId: string, userId: string): void {
     this.server?.emit("server:story.deleted", { storyId, userId });
   }
+
+  emitCallRinging(targetUserId: string, call: unknown): void {
+    this.server?.to(userRoom(targetUserId)).emit("server:call.ringing", { call });
+  }
+
+  emitCallAccepted(targetUserId: string, callId: string, acceptedByUserId: string): void {
+    this.server?.to(userRoom(targetUserId)).emit("server:call.accepted", {
+      callId,
+      acceptedByUserId,
+      state: "accepted"
+    });
+  }
+
+  emitCallRejected(targetUserId: string, callId: string, rejectedByUserId: string, reason: string): void {
+    this.server?.to(userRoom(targetUserId)).emit("server:call.rejected", {
+      callId,
+      rejectedByUserId,
+      reason
+    });
+  }
+
+  emitCallEnded(targetUserId: string, callId: string, endedByUserId: string, reason: string): void {
+    this.server?.to(userRoom(targetUserId)).emit("server:call.ended", {
+      callId,
+      endedByUserId,
+      reason
+    });
+  }
+
+  emitCallSignal(targetUserId: string, eventName: string, payload: unknown): void {
+    this.server?.to(userRoom(targetUserId)).emit(eventName, payload);
+  }
 }
 
 export function userRoom(userId: string): string {

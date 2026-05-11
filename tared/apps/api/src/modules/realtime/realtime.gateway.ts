@@ -11,6 +11,7 @@ import {
 import { Server, Socket } from "socket.io";
 import { AuthService } from "../auth/auth.service";
 import { AuthenticatedPrincipal } from "../auth/auth.types";
+import { CallsService, EndCallDto, RejectCallDto, SignalTargetDto } from "../calls/calls.service";
 import { ConversationsService } from "../conversations/conversations.service";
 import { conversationRoom, RealtimeService, userRoom } from "./realtime.service";
 
@@ -29,6 +30,28 @@ interface HelloPayload {
   clientVersion?: string;
 }
 
+interface CallIdPayload extends SignalTargetDto {
+  callId: string;
+}
+
+interface CallDescriptionPayload extends CallIdPayload {
+  type: "offer" | "answer";
+  sdp: string;
+}
+
+interface IceCandidatePayload extends CallIdPayload {
+  candidate: {
+    candidate: string;
+    sdpMid?: string | null;
+    sdpMLineIndex?: number | null;
+  };
+}
+
+interface MediaStatePayload extends CallIdPayload {
+  audioMuted: boolean;
+  cameraEnabled: boolean;
+}
+
 @WebSocketGateway({
   namespace: "/v2/realtime",
   cors: {
@@ -45,6 +68,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   constructor(
     private readonly authService: AuthService,
     private readonly conversationsService: ConversationsService,
+    private readonly callsService: CallsService,
     private readonly realtimeService: RealtimeService
   ) {}
 
@@ -143,6 +167,75 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     await this.emitTyping(client, payload, false);
   }
 
+  @SubscribeMessage("client:call.ring")
+  async handleCallRing(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: CallIdPayload): Promise<void> {
+    await this.emitCallRing(client, payload);
+  }
+
+  @SubscribeMessage("call:ring")
+  async handleCallRingAlias(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: CallIdPayload): Promise<void> {
+    await this.emitCallRing(client, payload);
+  }
+
+  @SubscribeMessage("client:call.accept")
+  async handleCallAccept(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: CallIdPayload): Promise<void> {
+    const principal = requirePrincipal(client);
+
+    try {
+      const result = await this.callsService.acceptCall(payload.callId, principal.userId);
+      const targetUserId = result.call.callerUserId === principal.userId ? result.call.calleeUserId : result.call.callerUserId;
+      this.realtimeService.emitCallAccepted(targetUserId, result.call.id, principal.userId);
+    } catch (error) {
+      emitCallError(client, error);
+    }
+  }
+
+  @SubscribeMessage("client:call.reject")
+  async handleCallReject(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: CallIdPayload & RejectCallDto): Promise<void> {
+    const principal = requirePrincipal(client);
+
+    try {
+      const result = await this.callsService.rejectCall(payload.callId, principal.userId, payload);
+      const targetUserId = result.call.callerUserId === principal.userId ? result.call.calleeUserId : result.call.callerUserId;
+      this.realtimeService.emitCallRejected(targetUserId, result.call.id, principal.userId, result.call.endedReason ?? "declined");
+    } catch (error) {
+      emitCallError(client, error);
+    }
+  }
+
+  @SubscribeMessage("client:call.end")
+  async handleCallEnd(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: CallIdPayload & EndCallDto): Promise<void> {
+    const principal = requirePrincipal(client);
+
+    try {
+      const result = await this.callsService.endCall(payload.callId, principal.userId, payload);
+      const targetUserId = result.call.callerUserId === principal.userId ? result.call.calleeUserId : result.call.callerUserId;
+      this.realtimeService.emitCallEnded(targetUserId, result.call.id, principal.userId, result.call.endedReason ?? "ended");
+    } catch (error) {
+      emitCallError(client, error);
+    }
+  }
+
+  @SubscribeMessage("client:call.offer")
+  async handleCallOffer(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: CallDescriptionPayload): Promise<void> {
+    await this.forwardAcceptedSignal(client, "server:call.offer", payload);
+  }
+
+  @SubscribeMessage("client:call.answer")
+  async handleCallAnswer(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: CallDescriptionPayload): Promise<void> {
+    await this.forwardAcceptedSignal(client, "server:call.answer", payload);
+  }
+
+  @SubscribeMessage("client:call.ice_candidate")
+  async handleCallIceCandidate(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: IceCandidatePayload): Promise<void> {
+    await this.forwardAcceptedSignal(client, "server:call.ice_candidate", payload);
+  }
+
+  @SubscribeMessage("client:call.media_state")
+  async handleCallMediaState(@ConnectedSocket() client: TaredSocket, @MessageBody() payload: MediaStatePayload): Promise<void> {
+    await this.forwardAcceptedSignal(client, "server:call.media_state", payload);
+  }
+
   private async emitTyping(client: TaredSocket, payload: ConversationRoomPayload, isTyping: boolean): Promise<void> {
     const principal = requirePrincipal(client);
 
@@ -155,6 +248,36 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
         message: "Not a conversation participant",
         requestId: requestId()
       });
+    }
+  }
+
+  private async emitCallRing(client: TaredSocket, payload: CallIdPayload): Promise<void> {
+    const principal = requirePrincipal(client);
+
+    try {
+      const routing = await this.callsService.validateRingingForUser(payload.callId, principal.userId);
+      this.realtimeService.emitCallRinging(routing.targetUserId, routing.call);
+    } catch (error) {
+      emitCallError(client, error);
+    }
+  }
+
+  private async forwardAcceptedSignal(
+    client: TaredSocket,
+    eventName: string,
+    payload: CallDescriptionPayload | IceCandidatePayload | MediaStatePayload
+  ): Promise<void> {
+    const principal = requirePrincipal(client);
+
+    try {
+      const routing = await this.callsService.validateAcceptedSignalForUser(payload.callId, principal.userId, payload);
+      this.realtimeService.emitCallSignal(routing.targetUserId, eventName, {
+        ...payload,
+        fromUserId: principal.userId,
+        call: routing.call
+      });
+    } catch (error) {
+      emitCallError(client, error);
     }
   }
 }
@@ -187,4 +310,12 @@ function requirePrincipal(client: TaredSocket): AuthenticatedPrincipal {
 
 function requestId(): string {
   return `rt_${Date.now().toString(36)}`;
+}
+
+function emitCallError(client: TaredSocket, error: unknown): void {
+  client.emit("server:call.error", {
+    code: "CALL_FORBIDDEN",
+    message: error instanceof Error ? error.message : "Call signaling rejected",
+    requestId: requestId()
+  });
 }

@@ -4,6 +4,7 @@ import { ConversationType, DevicePlatform, EncryptionMode, MessageKind } from "@
 import { TaredEnv } from "../src/config/env.validation";
 import { AuthService } from "../src/modules/auth/auth.service";
 import { AuthenticatedPrincipal } from "../src/modules/auth/auth.types";
+import { CallsService } from "../src/modules/calls/calls.service";
 import { ConversationsService } from "../src/modules/conversations/conversations.service";
 import { MediaService } from "../src/modules/media/media.service";
 import { MessagesService } from "../src/modules/messages/messages.service";
@@ -125,6 +126,7 @@ describe("Day 2 auth, chat, message, and realtime foundation", () => {
     const gateway = new RealtimeGateway(
       auth as unknown as AuthService,
       conversations as unknown as ConversationsService,
+      {} as unknown as CallsService,
       realtimeService
     );
     const socket = makeSocket();

@@ -194,6 +194,65 @@ export interface SetProfileFrameRequest {
   frameOptionId: TaredId;
 }
 
+export interface IceServerSummary {
+  urls: string[];
+  username?: string;
+  credential?: string;
+}
+
+export interface CallSummary {
+  id: TaredId;
+  conversationId: TaredId;
+  callerUserId: TaredId;
+  calleeUserId: TaredId;
+  state: CallState;
+  mediaMode: CallMediaMode;
+  createdAt: IsoTimestamp;
+  acceptedAt: IsoTimestamp | null;
+  rejectedAt: IsoTimestamp | null;
+  endedAt: IsoTimestamp | null;
+  expiresAt: IsoTimestamp;
+  endedReason: string | null;
+}
+
+export interface CreateCallRequest {
+  conversationId: TaredId;
+  targetUserId?: TaredId;
+  mediaMode: CallMediaMode;
+}
+
+export interface CallResponse {
+  call: CallSummary;
+  iceServers: IceServerSummary[];
+}
+
+export interface CallMutationResponse {
+  call: CallSummary;
+}
+
+export interface CallSignalBasePayload {
+  callId: TaredId;
+  targetUserId?: TaredId;
+}
+
+export interface CallDescriptionPayload extends CallSignalBasePayload {
+  type: "offer" | "answer";
+  sdp: string;
+}
+
+export interface CallIceCandidatePayload extends CallSignalBasePayload {
+  candidate: {
+    candidate: string;
+    sdpMid?: string | null;
+    sdpMLineIndex?: number | null;
+  };
+}
+
+export interface CallMediaStatePayload extends CallSignalBasePayload {
+  audioMuted: boolean;
+  cameraEnabled: boolean;
+}
+
 export interface RealtimeReadyPayload {
   userId: TaredId;
   deviceId: TaredId;

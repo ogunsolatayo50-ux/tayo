@@ -35,6 +35,16 @@ export class ChatsController {
     return this.chatsService.findById(id, user.userId);
   }
 
+  @Post(':id/read')
+  @HttpCode(204)
+  async markRead(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { message_id?: string } = {},
+  ): Promise<void> {
+    await this.chatsService.markChatRead(id, user.userId, body.message_id);
+  }
+
   @Get(':id/members')
   async listMembers(
     @CurrentUser() user: AuthUser,

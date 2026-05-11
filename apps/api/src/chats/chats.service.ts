@@ -86,18 +86,58 @@ export class ChatsService {
     return this.findById(savedChat.id, creatorId);
   }
 
+  async markChatRead(
+    chatId: string,
+    userId: string,
+    messageId?: string,
+  ): Promise<void> {
+    const member = await this.assertMembership(chatId, userId);
+    const update: Partial<ChatMember> = { last_read_at: new Date() };
+    if (messageId) update.last_read_message_id = messageId;
+    await this.chatMembersRepository.update(member.id, update);
+  }
+
   async findUserChats(userId: string): Promise<Chat[]> {
     const memberships = await this.chatMembersRepository.find({
       where: { user_id: userId },
-      select: ['chat_id'],
     });
-    const chatIds = memberships.map((m) => m.chat_id);
-    if (chatIds.length === 0) return [];
+    if (memberships.length === 0) return [];
 
-    return this.chatsRepository.find({
+    const chatIds = memberships.map((m) => m.chat_id);
+    const lastReadByChat = new Map(
+      memberships.map((m) => [m.chat_id, m.last_read_at]),
+    );
+
+    const chats = await this.chatsRepository.find({
       where: { id: In(chatIds) },
       order: { last_message_at: 'DESC', updated_at: 'DESC' },
     });
+
+    // Compute unread for each chat. Returns Chat with extra `unread_count` field.
+    // For now we approximate as 0 vs 1+ based on timestamp comparison; an exact
+    // count would need a query against messages — defer that until needed.
+    const enriched = await Promise.all(
+      chats.map(async (chat) => {
+        const lastReadAt = lastReadByChat.get(chat.id);
+        let unread_count = 0;
+        if (chat.last_message_at) {
+          if (!lastReadAt || lastReadAt < chat.last_message_at) {
+            // Count messages in chat newer than lastReadAt and not from self
+            const cutoff = lastReadAt ?? new Date(0);
+            unread_count = await this.chatsRepository.manager
+              .createQueryBuilder()
+              .from('messages', 'm')
+              .where('m.chat_id = :chatId', { chatId: chat.id })
+              .andWhere('m.created_at > :cutoff', { cutoff })
+              .andWhere('m.sender_id != :userId', { userId })
+              .getCount();
+          }
+        }
+        return { ...chat, unread_count };
+      }),
+    );
+
+    return enriched as Chat[];
   }
 
   async findById(chatId: string, userId: string): Promise<Chat> {

@@ -90,6 +90,12 @@ export default function ChatViewPage() {
         // API returns DESC; reverse to chronological
         setMessages(chatId, [...msgs].reverse());
         setMembers(mems);
+
+        // Mark chat as read (latest message id, if any)
+        const latestId = msgs[0]?.id;
+        chatsApi.markRead(chatId, latestId).catch(() => {
+          // Non-critical
+        });
       } catch (err) {
         if (!cancelled)
           setError(err instanceof Error ? err.message : 'Failed to load chat');

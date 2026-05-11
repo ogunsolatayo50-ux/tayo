@@ -200,6 +200,8 @@ export interface Chat {
   is_muted: boolean;
   created_at: string;
   updated_at: string;
+  /** Computed by API on chat list responses */
+  unread_count?: number;
 }
 
 export interface Message {
@@ -235,6 +237,11 @@ export const chats = {
     api<Array<{ id: string; user_id: string; role: string; user: ApiUser }>>(
       `/chats/${chatId}/members`,
     ),
+  markRead: (chatId: string, messageId?: string) =>
+    api(`/chats/${chatId}/read`, {
+      method: 'POST',
+      body: messageId ? { message_id: messageId } : {},
+    }),
 };
 
 export interface Reaction {

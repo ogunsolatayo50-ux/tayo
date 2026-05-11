@@ -349,7 +349,13 @@ export default function ChatSidebar() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="font-medium truncate text-sm">
+                  <div
+                    className={`truncate text-sm ${
+                      (chat.unread_count ?? 0) > 0
+                        ? 'font-semibold text-white'
+                        : 'font-medium'
+                    }`}
+                  >
                     {chat.name ||
                       (chat.chat_type === 'direct' ? 'Direct chat' : 'Group')}
                   </div>
@@ -357,8 +363,21 @@ export default function ChatSidebar() {
                     {timeAgo(chat.last_message_at)}
                   </div>
                 </div>
-                <div className="text-xs text-slate-500 truncate mt-0.5">
-                  {chat.last_message_preview || 'No messages yet'}
+                <div className="flex items-center justify-between gap-2 mt-0.5">
+                  <div
+                    className={`text-xs truncate ${
+                      (chat.unread_count ?? 0) > 0
+                        ? 'text-slate-300'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {chat.last_message_preview || 'No messages yet'}
+                  </div>
+                  {(chat.unread_count ?? 0) > 0 && (
+                    <span className="text-xs bg-blue-500 text-white rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center font-medium flex-shrink-0">
+                      {chat.unread_count! > 99 ? '99+' : chat.unread_count}
+                    </span>
+                  )}
                 </div>
               </div>
             </Link>

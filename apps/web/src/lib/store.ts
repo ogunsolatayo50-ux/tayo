@@ -84,15 +84,21 @@ export const useChatStore = create<ChatState>((set) => ({
       if (existing.some((m) => m.id === message.id)) {
         return state;
       }
-      // Bump chat in chats list
+      // Bump chat in chats list and increment unread (unless this chat is open
+      // and the message is from someone else)
       const chatIdx = state.chats.findIndex((c) => c.id === chatId);
       let nextChats = state.chats;
       if (chatIdx !== -1) {
+        const isActive = state.activeChatId === chatId;
+        const incrementUnread = !isActive && !message.id.startsWith('tmp-');
         const updated: Chat = {
           ...state.chats[chatIdx],
           last_message_at: message.created_at,
           last_message_preview: message.content,
           message_count: state.chats[chatIdx].message_count + 1,
+          unread_count: incrementUnread
+            ? (state.chats[chatIdx].unread_count ?? 0) + 1
+            : state.chats[chatIdx].unread_count,
         };
         nextChats = [
           updated,
@@ -107,6 +113,12 @@ export const useChatStore = create<ChatState>((set) => ({
         chats: nextChats,
       };
     }),
+  clearUnread: (chatId) =>
+    set((state) => ({
+      chats: state.chats.map((c) =>
+        c.id === chatId ? { ...c, unread_count: 0 } : c,
+      ),
+    })),
 
   setTyping: (chatId, userId, username, isTyping) =>
     set((state) => {

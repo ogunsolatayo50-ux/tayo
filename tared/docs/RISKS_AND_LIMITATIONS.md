@@ -1,0 +1,97 @@
+# Tared Alpha Risks and Limitations
+
+## Product Risks
+
+- Four days is a very short timeline for native iOS, native Android, backend, media, realtime, and calls.
+- The alpha must stay focused on direct messaging and 1:1 calls.
+- Extra features can crowd out required voice/call reliability.
+
+Mitigation:
+- Follow the master plan acceptance criteria.
+- Use the Bonus Task Queue policy.
+- Defer nonessential features.
+
+## E2EE Risks
+
+- Full Signal-grade E2EE cannot be safely completed in four days.
+- Alpha plaintext mode can be misunderstood if product language is sloppy.
+- Future E2EE can be blocked by plaintext-dependent server features.
+
+Mitigation:
+- Keep E2EE foundation tables and envelope schema.
+- Do not claim production E2EE.
+- Do not build server features that require plaintext message inspection.
+
+## WebRTC Risks
+
+- Calls may fail on restrictive NAT/firewall networks without TURN.
+- Native WebRTC setup can consume significant time on both platforms.
+- Ringing while the app is killed/backgrounded may be limited without hardened push integration.
+- Late ICE candidates can arrive after call end.
+
+Mitigation:
+- Include STUN config.
+- Include TURN-ready config.
+- Reject signaling for terminal or expired call IDs.
+- Test iOS-to-Android calls early on Day 4.
+
+## Media Risks
+
+- Voice codec mismatch can break cross-platform playback.
+- GIF validation can be bypassed if only MIME is checked.
+- Public media URL shortcuts can break privacy expectations.
+- Large uploads can harm alpha backend stability.
+
+Mitigation:
+- Use compatible audio formats.
+- Validate GIF MIME, extension, and GIF87a/GIF89a header.
+- Require authenticated media access.
+- Enforce media size limits.
+
+## Realtime Risks
+
+- Socket auth bugs can leak room access.
+- Message ordering can differ between API fetch and realtime delivery.
+- Reconnect behavior can duplicate events.
+
+Mitigation:
+- Server-side room authorization.
+- Idempotent `clientMessageId`.
+- Fetch-after-reconnect strategy.
+- API remains source of truth.
+
+## Delivery Risks
+
+- iOS internal distribution setup can take calendar time.
+- Android signing/internal distribution can slow tester onboarding.
+- Parallel agents can conflict if ownership is not respected.
+- Commands run from the wrong working directory can modify Babble code or unrelated local files.
+- Automatic commits can accidentally include out-of-scope files if agents stage broadly.
+
+Mitigation:
+- DevOps/Release Agent owns distribution path.
+- Master Architect enforces boundaries.
+- Only one agent changes source-of-truth contracts at a time.
+- Agents must run commands only inside the selected Codex workspace and assigned ownership boundary.
+- Agents must run `git status` before any commit and stage assigned files only.
+- Network, deployment, package installation, and destructive commands require explicit task permission or approval.
+
+## Scale Limitations
+
+Tared alpha is scale-ready by architecture, not scale-validated.
+
+Do not claim:
+- Million-user load validation.
+- Multi-region active-active deployment.
+- Database sharding completed.
+- Global failover completed.
+- Enterprise observability fully implemented.
+
+Included:
+- Stateless backend model.
+- PostgreSQL indexes.
+- Redis-ready config.
+- S3-compatible media abstraction.
+- Rate limiting.
+- Health checks.
+- Clean module boundaries.

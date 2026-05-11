@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tared-postgres
+    environment:
+      POSTGRES_USER: tared
+      POSTGRES_PASSWORD: tared_dev_password
+      POSTGRES_DB: tared_alpha
+    ports:
+      - "5433:5432"
+    volumes:
+      - tared-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tared -d tared_alpha"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: tared-redis
+    ports:
+      - "6380:6379"
+    volumes:
+      - tared-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  tared-postgres-data:
+  tared-redis-data:

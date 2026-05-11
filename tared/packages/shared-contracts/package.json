@@ -1,0 +1,14 @@
+{
+  "name": "@tared/shared-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared Tared alpha API contract types.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc --noEmit --pretty false -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

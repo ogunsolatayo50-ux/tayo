@@ -81,6 +81,55 @@ data class TaredReaction(
     val createdAt: String,
 )
 
+data class TaredMediaSummary(
+    val id: String,
+    val ownerUserId: String,
+    val conversationId: String?,
+    val kind: String,
+    val fileName: String,
+    val mimeType: String,
+    val byteSize: Int,
+    val durationMs: Int?,
+    val width: Int?,
+    val height: Int?,
+    val encryptionMode: String,
+    val encryptionKeyRef: String?,
+    val isComplete: Boolean,
+    val createdAt: String,
+)
+
+data class TaredMediaUploadIntent(
+    val id: String,
+    val mediaId: String,
+    val method: String,
+    val completePath: String,
+)
+
+data class TaredMediaUploadResponse(
+    val upload: TaredMediaUploadIntent,
+    val media: TaredMediaSummary,
+)
+
+data class TaredStory(
+    val id: String,
+    val userId: String,
+    val displayName: String?,
+    val mediaId: String,
+    val media: TaredMediaSummary?,
+    val captionAlpha: String?,
+    val createdAt: String,
+    val expiresAt: String,
+    val deletedAt: String?,
+)
+
+data class TaredFrameOption(
+    val id: String,
+    val key: String,
+    val displayName: String,
+    val themeFamily: String,
+    val isEnabled: Boolean,
+)
+
 data class TaredRealtimeMessageCreatedPayload(
     val conversationId: String,
     val message: TaredMessage,

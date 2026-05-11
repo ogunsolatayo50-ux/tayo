@@ -122,7 +122,7 @@ private fun TaredContent(
             modifier = modifier,
         )
 
-        TaredDestination.Stories.route -> StoriesScreen(modifier = modifier)
+        TaredDestination.Stories.route -> StoriesScreen(appModel = appModel, modifier = modifier)
         TaredDestination.Calls.route -> CallsScreen(modifier = modifier)
         TaredDestination.Profile.route -> ProfileSettingsScreen(appModel = appModel, modifier = modifier)
         else -> ChatListScreen(

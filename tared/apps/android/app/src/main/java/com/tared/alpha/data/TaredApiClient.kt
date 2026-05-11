@@ -1,5 +1,6 @@
 package com.tared.alpha.data
 
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -84,6 +85,101 @@ class TaredApiClient(
         return parseMessage(request("conversations/$conversationId/messages", "POST", body, true).getJSONObject("message"))
     }
 
+    suspend fun createMediaUpload(
+        kind: String,
+        fileName: String,
+        mimeType: String,
+        byteSize: Int,
+        conversationId: String? = null,
+        durationMs: Int? = null,
+        width: Int? = null,
+        height: Int? = null,
+    ): TaredMediaUploadResponse {
+        val body = JSONObject()
+            .put("kind", kind)
+            .put("fileName", fileName)
+            .put("mimeType", mimeType)
+            .put("byteSize", byteSize)
+            .putOptional("conversationId", conversationId)
+            .putOptional("durationMs", durationMs)
+            .putOptional("width", width)
+            .putOptional("height", height)
+        val json = request("media/uploads", "POST", body, true)
+        return TaredMediaUploadResponse(
+            upload = parseMediaUploadIntent(json.getJSONObject("upload")),
+            media = parseMediaSummary(json.getJSONObject("media")),
+        )
+    }
+
+    suspend fun completeMediaUpload(uploadId: String, data: ByteArray): TaredMediaSummary {
+        val body = JSONObject().put("dataBase64", Base64.encodeToString(data, Base64.NO_WRAP))
+        return parseMediaSummary(
+            request("media/uploads/$uploadId/complete", "POST", body, true).getJSONObject("media"),
+        )
+    }
+
+    suspend fun mediaData(mediaId: String): ByteArray =
+        requestBytes("media/$mediaId", "GET", null, true)
+
+    suspend fun sendVoiceMessage(conversationId: String, mediaId: String): TaredMessage =
+        sendAttachmentMessage(conversationId, "voice", mediaId)
+
+    suspend fun sendGifMessage(conversationId: String, mediaId: String): TaredMessage =
+        sendAttachmentMessage(conversationId, "gif", mediaId)
+
+    suspend fun addReaction(messageId: String, emoji: String): TaredReaction {
+        val body = JSONObject().put("emoji", emoji)
+        val json = request("messages/$messageId/reactions", "POST", body, true)
+        return parseReaction(json.getJSONObject("reaction"))
+    }
+
+    suspend fun removeReaction(messageId: String, reactionId: String) {
+        request("messages/$messageId/reactions/$reactionId", "DELETE", JSONObject(), true)
+    }
+
+    suspend fun storiesFeed(): List<TaredStory> =
+        request("stories/feed", "GET", null, true)
+            .getJSONArray("stories")
+            .mapObjects(::parseStory)
+
+    suspend fun createStory(mediaId: String, captionAlpha: String?): TaredStory {
+        val body = JSONObject()
+            .put("mediaId", mediaId)
+            .putOptional("captionAlpha", captionAlpha)
+        return parseStory(request("stories", "POST", body, true).getJSONObject("story"))
+    }
+
+    suspend fun deleteStory(storyId: String) {
+        request("stories/$storyId", "DELETE", JSONObject(), true)
+    }
+
+    suspend fun updateProfile(displayName: String?, themePreference: String?): TaredUser {
+        val body = JSONObject()
+            .putOptional("displayName", displayName)
+            .putOptional("themePreference", themePreference)
+        return parseUser(request("profile", "PATCH", body, true).getJSONObject("user"))
+    }
+
+    suspend fun frames(): List<TaredFrameOption> =
+        request("frames", "GET", null, true)
+            .getJSONArray("frames")
+            .mapObjects(::parseFrameOption)
+
+    suspend fun setFrame(frameOptionId: String): Pair<TaredUser, TaredFrameOption> {
+        val json = request("profile/frame", "PUT", JSONObject().put("frameOptionId", frameOptionId), true)
+        return parseUser(json.getJSONObject("user")) to parseFrameOption(json.getJSONObject("frame"))
+    }
+
+    private suspend fun sendAttachmentMessage(conversationId: String, kind: String, attachmentId: String): TaredMessage {
+        val body = JSONObject()
+            .put("clientMessageId", UUID.randomUUID().toString())
+            .put("kind", kind)
+            .put("body", JSONObject())
+            .put("attachmentId", attachmentId)
+            .put("encryption", JSONObject().put("mode", "alpha_plaintext").put("version", 0))
+        return parseMessage(request("conversations/$conversationId/messages", "POST", body, true).getJSONObject("message"))
+    }
+
     private suspend fun request(path: String, method: String, body: JSONObject?, requiresAuth: Boolean): JSONObject =
         withContext(Dispatchers.IO) {
             val url = URL("${baseUrl.trimEnd('/')}/${path.trimStart('/')}")
@@ -114,6 +210,34 @@ class TaredApiClient(
             }
 
             if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+        }
+
+    private suspend fun requestBytes(path: String, method: String, body: JSONObject?, requiresAuth: Boolean): ByteArray =
+        withContext(Dispatchers.IO) {
+            val url = URL("${baseUrl.trimEnd('/')}/${path.trimStart('/')}")
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                setRequestProperty("Accept", "*/*")
+                if (requiresAuth) {
+                    val token = accessToken ?: throw IllegalStateException("Missing session token")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    outputStream.use { stream ->
+                        stream.write(body.toString().toByteArray(StandardCharsets.UTF_8))
+                    }
+                }
+            }
+
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            if (status !in 200..299) {
+                throw IllegalStateException(bytes.toString(StandardCharsets.UTF_8).ifBlank { "Request failed with status $status" })
+            }
+            bytes
         }
 
     private fun currentDeviceJson(): JSONObject =
@@ -191,18 +315,80 @@ fun parseMessage(json: JSONObject): TaredMessage {
         encryptionVersion = encryption.getInt("version"),
         createdAt = json.getString("createdAt"),
         reactions = json.optJSONArray("reactions")?.mapObjects { reaction ->
-            TaredReaction(
-                id = reaction.getString("id"),
-                emoji = reaction.getString("emoji"),
-                userId = reaction.getString("userId"),
-                createdAt = reaction.getString("createdAt"),
-            )
+            parseReaction(reaction)
         } ?: emptyList(),
     )
 }
 
+private fun parseReaction(json: JSONObject): TaredReaction =
+    TaredReaction(
+        id = json.getString("id"),
+        emoji = json.getString("emoji"),
+        userId = json.getString("userId"),
+        createdAt = json.getString("createdAt"),
+    )
+
+private fun parseMediaUploadIntent(json: JSONObject): TaredMediaUploadIntent =
+    TaredMediaUploadIntent(
+        id = json.getString("id"),
+        mediaId = json.getString("mediaId"),
+        method = json.getString("method"),
+        completePath = json.getString("completePath"),
+    )
+
+private fun parseMediaSummary(json: JSONObject): TaredMediaSummary {
+    val encryption = json.getJSONObject("encryption")
+    return TaredMediaSummary(
+        id = json.getString("id"),
+        ownerUserId = json.getString("ownerUserId"),
+        conversationId = json.optNullableString("conversationId"),
+        kind = json.getString("kind"),
+        fileName = json.getString("fileName"),
+        mimeType = json.getString("mimeType"),
+        byteSize = json.getInt("byteSize"),
+        durationMs = json.optNullableInt("durationMs"),
+        width = json.optNullableInt("width"),
+        height = json.optNullableInt("height"),
+        encryptionMode = encryption.getString("mode"),
+        encryptionKeyRef = encryption.optNullableString("keyRef"),
+        isComplete = json.getBoolean("isComplete"),
+        createdAt = json.getString("createdAt"),
+    )
+}
+
+private fun parseStory(json: JSONObject): TaredStory =
+    TaredStory(
+        id = json.getString("id"),
+        userId = json.getString("userId"),
+        displayName = json.optNullableString("displayName"),
+        mediaId = json.getString("mediaId"),
+        media = json.optJSONObject("media")?.let(::parseMediaSummary),
+        captionAlpha = json.optNullableString("captionAlpha"),
+        createdAt = json.getString("createdAt"),
+        expiresAt = json.getString("expiresAt"),
+        deletedAt = json.optNullableString("deletedAt"),
+    )
+
+private fun parseFrameOption(json: JSONObject): TaredFrameOption =
+    TaredFrameOption(
+        id = json.getString("id"),
+        key = json.getString("key"),
+        displayName = json.getString("displayName"),
+        themeFamily = json.getString("themeFamily"),
+        isEnabled = json.getBoolean("isEnabled"),
+    )
+
 fun JSONObject.optNullableString(name: String): String? =
     if (has(name) && !isNull(name)) optString(name) else null
+
+fun JSONObject.optNullableInt(name: String): Int? =
+    if (has(name) && !isNull(name)) optInt(name) else null
+
+fun JSONObject.putOptional(name: String, value: String?): JSONObject =
+    if (value == null) put(name, JSONObject.NULL) else put(name, value)
+
+fun JSONObject.putOptional(name: String, value: Int?): JSONObject =
+    if (value == null) put(name, JSONObject.NULL) else put(name, value)
 
 inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<T> =
     List(length()) { index -> transform(getJSONObject(index)) }

@@ -1,0 +1,360 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		100000000000000000000001 /* TaredApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001 /* TaredApp.swift */; };
+		100000000000000000000002 /* TaredAppRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002 /* TaredAppRootView.swift */; };
+		100000000000000000000003 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000003 /* AppTab.swift */; };
+		100000000000000000000004 /* AppRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000004 /* AppRoute.swift */; };
+		100000000000000000000005 /* TaredTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000005 /* TaredTheme.swift */; };
+		100000000000000000000006 /* TaredPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000006 /* TaredPrimitives.swift */; };
+		100000000000000000000007 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000007 /* LoginView.swift */; };
+		100000000000000000000008 /* SignupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000008 /* SignupView.swift */; };
+		100000000000000000000009 /* ChatListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009 /* ChatListView.swift */; };
+		100000000000000000000010 /* DirectChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000010 /* DirectChatView.swift */; };
+		100000000000000000000011 /* ProfileSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011 /* ProfileSettingsView.swift */; };
+		100000000000000000000012 /* StoriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012 /* StoriesView.swift */; };
+		100000000000000000000013 /* CallsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013 /* CallsView.swift */; };
+		100000000000000000000014 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000014 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		200000000000000000000001 /* TaredApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredApp.swift; sourceTree = "<group>"; };
+		200000000000000000000002 /* TaredAppRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredAppRootView.swift; sourceTree = "<group>"; };
+		200000000000000000000003 /* AppTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTab.swift; sourceTree = "<group>"; };
+		200000000000000000000004 /* AppRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRoute.swift; sourceTree = "<group>"; };
+		200000000000000000000005 /* TaredTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredTheme.swift; sourceTree = "<group>"; };
+		200000000000000000000006 /* TaredPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredPrimitives.swift; sourceTree = "<group>"; };
+		200000000000000000000007 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		200000000000000000000008 /* SignupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignupView.swift; sourceTree = "<group>"; };
+		200000000000000000000009 /* ChatListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatListView.swift; sourceTree = "<group>"; };
+		200000000000000000000010 /* DirectChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectChatView.swift; sourceTree = "<group>"; };
+		200000000000000000000011 /* ProfileSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSettingsView.swift; sourceTree = "<group>"; };
+		200000000000000000000012 /* StoriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoriesView.swift; sourceTree = "<group>"; };
+		200000000000000000000013 /* CallsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallsView.swift; sourceTree = "<group>"; };
+		200000000000000000000014 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		200000000000000000000015 /* Tared.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tared.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		300000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		400000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				400000000000000000000003 /* Tared */,
+				400000000000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		400000000000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000015 /* Tared.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		400000000000000000000003 /* Tared */ = {
+			isa = PBXGroup;
+			children = (
+				400000000000000000000004 /* App */,
+				400000000000000000000005 /* Navigation */,
+				400000000000000000000006 /* DesignSystem */,
+				400000000000000000000007 /* Features */,
+				200000000000000000000014 /* Assets.xcassets */,
+			);
+			path = Tared;
+			sourceTree = "<group>";
+		};
+		400000000000000000000004 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000001 /* TaredApp.swift */,
+				200000000000000000000002 /* TaredAppRootView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		400000000000000000000005 /* Navigation */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000003 /* AppTab.swift */,
+				200000000000000000000004 /* AppRoute.swift */,
+			);
+			path = Navigation;
+			sourceTree = "<group>";
+		};
+		400000000000000000000006 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000005 /* TaredTheme.swift */,
+				200000000000000000000006 /* TaredPrimitives.swift */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+		400000000000000000000007 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				400000000000000000000008 /* Auth */,
+				400000000000000000000009 /* Chats */,
+				400000000000000000000010 /* Profile */,
+				400000000000000000000011 /* Stories */,
+				400000000000000000000012 /* Calls */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		400000000000000000000008 /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000007 /* LoginView.swift */,
+				200000000000000000000008 /* SignupView.swift */,
+			);
+			path = Auth;
+			sourceTree = "<group>";
+		};
+		400000000000000000000009 /* Chats */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000009 /* ChatListView.swift */,
+				200000000000000000000010 /* DirectChatView.swift */,
+			);
+			path = Chats;
+			sourceTree = "<group>";
+		};
+		400000000000000000000010 /* Profile */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000011 /* ProfileSettingsView.swift */,
+			);
+			path = Profile;
+			sourceTree = "<group>";
+		};
+		400000000000000000000011 /* Stories */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000012 /* StoriesView.swift */,
+			);
+			path = Stories;
+			sourceTree = "<group>";
+		};
+		400000000000000000000012 /* Calls */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000013 /* CallsView.swift */,
+			);
+			path = Calls;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		500000000000000000000001 /* Tared */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 900000000000000000000002 /* Build configuration list for PBXNativeTarget "Tared" */;
+			buildPhases = (
+				600000000000000000000001 /* Sources */,
+				300000000000000000000001 /* Frameworks */,
+				600000000000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Tared;
+			productName = Tared;
+			productReference = 200000000000000000000015 /* Tared.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		700000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					500000000000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 900000000000000000000001 /* Build configuration list for PBXProject "Tared" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 400000000000000000000001;
+			productRefGroup = 400000000000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				500000000000000000000001 /* Tared */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		600000000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				100000000000000000000014 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		600000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				100000000000000000000001 /* TaredApp.swift in Sources */,
+				100000000000000000000002 /* TaredAppRootView.swift in Sources */,
+				100000000000000000000003 /* AppTab.swift in Sources */,
+				100000000000000000000004 /* AppRoute.swift in Sources */,
+				100000000000000000000005 /* TaredTheme.swift in Sources */,
+				100000000000000000000006 /* TaredPrimitives.swift in Sources */,
+				100000000000000000000007 /* LoginView.swift in Sources */,
+				100000000000000000000008 /* SignupView.swift in Sources */,
+				100000000000000000000009 /* ChatListView.swift in Sources */,
+				100000000000000000000010 /* DirectChatView.swift in Sources */,
+				100000000000000000000011 /* ProfileSettingsView.swift in Sources */,
+				100000000000000000000012 /* StoriesView.swift in Sources */,
+				100000000000000000000013 /* CallsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		800000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		800000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		800000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Tared;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Tared uses the camera for future private video calls.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Tared uses the microphone for future private voice messages and calls.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tared.alpha;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		800000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Tared;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Tared uses the camera for future private video calls.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Tared uses the microphone for future private voice messages and calls.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.tared.alpha;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		900000000000000000000001 /* Build configuration list for PBXProject "Tared" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				800000000000000000000001 /* Debug */,
+				800000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		900000000000000000000002 /* Build configuration list for PBXNativeTarget "Tared" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				800000000000000000000003 /* Debug */,
+				800000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 700000000000000000000001 /* Project object */;
+}
+

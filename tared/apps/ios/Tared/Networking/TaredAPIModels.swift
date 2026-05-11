@@ -13,6 +13,13 @@ enum TaredMessageKind: String, Codable {
     case system
 }
 
+enum TaredMediaKind: String, Codable {
+    case voice
+    case gif
+    case storyImage = "story_image"
+    case avatar
+}
+
 enum TaredEncryptionMode: String, Codable {
     case alphaPlaintext = "alpha_plaintext"
     case e2eeV1 = "e2ee_v1"
@@ -132,6 +139,88 @@ struct TaredReaction: Codable, Identifiable, Hashable {
     let emoji: String
     let userId: String
     let createdAt: String
+}
+
+struct TaredMediaSummary: Codable, Identifiable, Hashable {
+    let id: String
+    let ownerUserId: String
+    let conversationId: String?
+    let kind: TaredMediaKind
+    let fileName: String
+    let mimeType: String
+    let byteSize: Int
+    let durationMs: Int?
+    let width: Int?
+    let height: Int?
+    let encryption: TaredMediaEncryption
+    let isComplete: Bool
+    let createdAt: String
+}
+
+struct TaredMediaEncryption: Codable, Hashable {
+    let mode: TaredEncryptionMode
+    let keyRef: String?
+}
+
+struct TaredMediaUploadIntent: Codable, Hashable {
+    let id: String
+    let mediaId: String
+    let method: String
+    let completePath: String
+}
+
+struct TaredMediaUploadResponse: Codable {
+    let upload: TaredMediaUploadIntent
+    let media: TaredMediaSummary
+}
+
+struct TaredMediaCompleteResponse: Codable {
+    let media: TaredMediaSummary
+}
+
+struct TaredReactionResponse: Codable {
+    let reaction: TaredReaction
+}
+
+struct TaredStory: Codable, Identifiable, Hashable {
+    let id: String
+    let userId: String
+    let displayName: String?
+    let mediaId: String
+    let media: TaredMediaSummary?
+    let captionAlpha: String?
+    let createdAt: String
+    let expiresAt: String
+    let deletedAt: String?
+}
+
+struct TaredStoryResponse: Codable {
+    let story: TaredStory
+}
+
+struct TaredStoriesFeedResponse: Codable {
+    let stories: [TaredStory]
+}
+
+struct TaredFrameOption: Codable, Identifiable, Hashable {
+    let id: String
+    let key: String
+    let displayName: String
+    let themeFamily: String
+    let isEnabled: Bool
+}
+
+struct TaredFramesResponse: Codable {
+    let frames: [TaredFrameOption]
+}
+
+struct TaredProfileUpdateResponse: Codable {
+    let user: TaredUser
+}
+
+struct TaredFrameSetResponse: Codable {
+    let user: TaredUser
+    let frame: TaredFrameOption
 }
 
 struct TaredRealtimeMessageCreatedPayload: Codable {

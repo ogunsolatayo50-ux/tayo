@@ -130,6 +130,135 @@ final class TaredAPIClient {
         return response.message
     }
 
+    func createMediaUpload(
+        kind: TaredMediaKind,
+        fileName: String,
+        mimeType: String,
+        byteSize: Int,
+        conversationId: String? = nil,
+        durationMs: Int? = nil,
+        width: Int? = nil,
+        height: Int? = nil
+    ) async throws -> TaredMediaUploadResponse {
+        try await request(
+            "media/uploads",
+            method: "POST",
+            body: CreateMediaUploadRequest(
+                kind: kind,
+                fileName: fileName,
+                mimeType: mimeType,
+                byteSize: byteSize,
+                conversationId: conversationId,
+                durationMs: durationMs,
+                width: width,
+                height: height
+            ),
+            requiresAuth: true
+        )
+    }
+
+    func completeMediaUpload(uploadId: String, data: Data) async throws -> TaredMediaSummary {
+        let response: TaredMediaCompleteResponse = try await request(
+            "media/uploads/\(uploadId)/complete",
+            method: "POST",
+            body: CompleteMediaUploadRequest(dataBase64: data.base64EncodedString()),
+            requiresAuth: true
+        )
+        return response.media
+    }
+
+    func mediaData(mediaId: String) async throws -> Data {
+        var request = try makeRequest("media/\(mediaId)", method: "GET", requiresAuth: true)
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw TaredAPIError.invalidResponse
+        }
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            throw TaredAPIError.badStatus(httpResponse.statusCode, String(data: data, encoding: .utf8) ?? "")
+        }
+        return data
+    }
+
+    func sendVoiceMessage(conversationId: String, mediaId: String) async throws -> TaredMessage {
+        try await sendAttachmentMessage(conversationId: conversationId, kind: .voice, attachmentId: mediaId)
+    }
+
+    func sendGifMessage(conversationId: String, mediaId: String) async throws -> TaredMessage {
+        try await sendAttachmentMessage(conversationId: conversationId, kind: .gif, attachmentId: mediaId)
+    }
+
+    func addReaction(messageId: String, emoji: String) async throws -> TaredReaction {
+        let response: TaredReactionResponse = try await request(
+            "messages/\(messageId)/reactions",
+            method: "POST",
+            body: AddReactionRequest(emoji: emoji),
+            requiresAuth: true
+        )
+        return response.reaction
+    }
+
+    func removeReaction(messageId: String, reactionId: String) async throws {
+        let _: EmptyResponse = try await request(
+            "messages/\(messageId)/reactions/\(reactionId)",
+            method: "DELETE",
+            body: EmptyBody(),
+            requiresAuth: true
+        )
+    }
+
+    func storiesFeed() async throws -> [TaredStory] {
+        let response: TaredStoriesFeedResponse = try await request("stories/feed", requiresAuth: true)
+        return response.stories
+    }
+
+    func createStory(mediaId: String, captionAlpha: String?) async throws -> TaredStory {
+        let response: TaredStoryResponse = try await request(
+            "stories",
+            method: "POST",
+            body: CreateStoryRequest(mediaId: mediaId, captionAlpha: captionAlpha),
+            requiresAuth: true
+        )
+        return response.story
+    }
+
+    func deleteStory(storyId: String) async throws {
+        let _: EmptyResponse = try await request(
+            "stories/\(storyId)",
+            method: "DELETE",
+            body: EmptyBody(),
+            requiresAuth: true
+        )
+    }
+
+    func updateProfile(displayName: String?, avatarMediaId: String? = nil, themePreference: String?) async throws -> TaredUser {
+        let response: TaredProfileUpdateResponse = try await request(
+            "profile",
+            method: "PATCH",
+            body: UpdateProfileRequest(
+                displayName: displayName,
+                avatarMediaId: avatarMediaId,
+                themePreference: themePreference
+            ),
+            requiresAuth: true
+        )
+        return response.user
+    }
+
+    func frames() async throws -> [TaredFrameOption] {
+        let response: TaredFramesResponse = try await request("frames", requiresAuth: true)
+        return response.frames
+    }
+
+    func setFrame(frameOptionId: String) async throws -> TaredFrameSetResponse {
+        try await request(
+            "profile/frame",
+            method: "PUT",
+            body: SetFrameRequest(frameOptionId: frameOptionId),
+            requiresAuth: true
+        )
+    }
+
     var realtimeURL: URL {
         config.socketURL
     }
@@ -160,31 +289,11 @@ final class TaredAPIClient {
         bodyData: Data?,
         requiresAuth: Bool
     ) async throws -> Response {
-        let endpoint = config.baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            + "/"
-            + path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        var components = URLComponents(string: endpoint)!
-        if !queryItems.isEmpty {
-            components.queryItems = queryItems
-        }
-
-        guard let url = components.url else {
-            throw TaredAPIError.invalidResponse
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = method
+        var request = try makeRequest(path, method: method, queryItems: queryItems, requiresAuth: requiresAuth)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let bodyData {
             request.httpBody = bodyData
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        }
-
-        if requiresAuth {
-            guard let accessToken else {
-                throw TaredAPIError.missingToken
-            }
-            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         }
 
         let (data, response) = try await session.data(for: request)
@@ -199,8 +308,59 @@ final class TaredAPIClient {
         return try decoder.decode(Response.self, from: data)
     }
 
+    private func makeRequest(
+        _ path: String,
+        method: String,
+        queryItems: [URLQueryItem] = [],
+        requiresAuth: Bool
+    ) throws -> URLRequest {
+        let endpoint = config.baseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            + "/"
+            + path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        var components = URLComponents(string: endpoint)!
+        if !queryItems.isEmpty {
+            components.queryItems = queryItems
+        }
+
+        guard let url = components.url else {
+            throw TaredAPIError.invalidResponse
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+
+        if requiresAuth {
+            guard let accessToken else {
+                throw TaredAPIError.missingToken
+            }
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        }
+
+        return request
+    }
+
     private func currentDeviceInput() -> DeviceInput {
         DeviceInput(platform: .ios, deviceName: "Tared iPhone", pushToken: nil)
+    }
+
+    private func sendAttachmentMessage(
+        conversationId: String,
+        kind: TaredMessageKind,
+        attachmentId: String
+    ) async throws -> TaredMessage {
+        let response: TaredMessageResponse = try await request(
+            "conversations/\(conversationId)/messages",
+            method: "POST",
+            body: SendAttachmentMessageRequest(
+                clientMessageId: UUID().uuidString,
+                kind: kind,
+                body: EmptyMessageBody(),
+                attachmentId: attachmentId,
+                encryption: TaredEncryptionDescriptor(mode: .alphaPlaintext, version: 0)
+            ),
+            requiresAuth: true
+        )
+        return response.message
     }
 }
 
@@ -232,6 +392,50 @@ private struct SendTextMessageRequest: Encodable {
     let kind: TaredMessageKind
     let body: TaredMessageBody
     let encryption: TaredEncryptionDescriptor
+}
+
+private struct SendAttachmentMessageRequest: Encodable {
+    let clientMessageId: String
+    let kind: TaredMessageKind
+    let body: EmptyMessageBody
+    let attachmentId: String
+    let encryption: TaredEncryptionDescriptor
+}
+
+private struct EmptyMessageBody: Encodable {}
+
+private struct CreateMediaUploadRequest: Encodable {
+    let kind: TaredMediaKind
+    let fileName: String
+    let mimeType: String
+    let byteSize: Int
+    let conversationId: String?
+    let durationMs: Int?
+    let width: Int?
+    let height: Int?
+}
+
+private struct CompleteMediaUploadRequest: Encodable {
+    let dataBase64: String
+}
+
+private struct AddReactionRequest: Encodable {
+    let emoji: String
+}
+
+private struct CreateStoryRequest: Encodable {
+    let mediaId: String
+    let captionAlpha: String?
+}
+
+private struct UpdateProfileRequest: Encodable {
+    let displayName: String?
+    let avatarMediaId: String?
+    let themePreference: String?
+}
+
+private struct SetFrameRequest: Encodable {
+    let frameOptionId: String
 }
 
 private struct EmptyBody: Encodable {}

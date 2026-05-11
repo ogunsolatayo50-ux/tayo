@@ -130,6 +130,91 @@ data class TaredFrameOption(
     val isEnabled: Boolean,
 )
 
+data class TaredIceServer(
+    val urls: List<String>,
+    val username: String?,
+    val credential: String?,
+)
+
+data class TaredCallSummary(
+    val id: String,
+    val conversationId: String,
+    val callerUserId: String,
+    val calleeUserId: String,
+    val state: String,
+    val mediaMode: String,
+    val createdAt: String,
+    val acceptedAt: String?,
+    val rejectedAt: String?,
+    val endedAt: String?,
+    val expiresAt: String,
+    val endedReason: String?,
+)
+
+data class TaredCallResponse(
+    val call: TaredCallSummary,
+    val iceServers: List<TaredIceServer>,
+)
+
+data class TaredSessionDescription(
+    val type: String,
+    val sdp: String,
+)
+
+data class TaredIceCandidate(
+    val candidate: String,
+    val sdpMid: String?,
+    val sdpMLineIndex: Int?,
+)
+
+data class TaredRealtimeCallRingingPayload(
+    val call: TaredCallSummary,
+)
+
+data class TaredRealtimeCallAcceptedPayload(
+    val callId: String,
+    val acceptedByUserId: String,
+    val state: String?,
+)
+
+data class TaredRealtimeCallRejectedPayload(
+    val callId: String,
+    val rejectedByUserId: String,
+    val reason: String?,
+)
+
+data class TaredRealtimeCallEndedPayload(
+    val callId: String,
+    val endedByUserId: String,
+    val reason: String?,
+)
+
+data class TaredRealtimeCallDescriptionPayload(
+    val callId: String,
+    val targetUserId: String?,
+    val fromUserId: String?,
+    val type: String,
+    val sdp: String,
+    val call: TaredCallSummary?,
+)
+
+data class TaredRealtimeCallIceCandidatePayload(
+    val callId: String,
+    val targetUserId: String?,
+    val fromUserId: String?,
+    val candidate: TaredIceCandidate,
+    val call: TaredCallSummary?,
+)
+
+data class TaredRealtimeCallMediaStatePayload(
+    val callId: String,
+    val targetUserId: String?,
+    val fromUserId: String?,
+    val audioMuted: Boolean,
+    val cameraEnabled: Boolean,
+    val call: TaredCallSummary?,
+)
+
 data class TaredRealtimeMessageCreatedPayload(
     val conversationId: String,
     val message: TaredMessage,

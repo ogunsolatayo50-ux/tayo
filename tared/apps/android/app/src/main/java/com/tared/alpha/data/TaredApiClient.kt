@@ -170,6 +170,40 @@ class TaredApiClient(
         return parseUser(json.getJSONObject("user")) to parseFrameOption(json.getJSONObject("frame"))
     }
 
+    suspend fun createCall(conversationId: String, targetUserId: String?, mediaMode: String): TaredCallResponse {
+        val body = JSONObject()
+            .put("conversationId", conversationId)
+            .putOptional("targetUserId", targetUserId)
+            .put("mediaMode", mediaMode)
+        return parseCallResponse(request("calls", "POST", body, true))
+    }
+
+    suspend fun call(callId: String): TaredCallResponse =
+        parseCallResponse(request("calls/$callId", "GET", null, true))
+
+    suspend fun acceptCall(callId: String): TaredCallSummary =
+        parseCallSummary(request("calls/$callId/accept", "POST", JSONObject(), true).getJSONObject("call"))
+
+    suspend fun rejectCall(callId: String, reason: String = "declined"): TaredCallSummary =
+        parseCallSummary(
+            request(
+                "calls/$callId/reject",
+                "POST",
+                JSONObject().put("reason", reason),
+                true,
+            ).getJSONObject("call"),
+        )
+
+    suspend fun endCall(callId: String, reason: String = "ended"): TaredCallSummary =
+        parseCallSummary(
+            request(
+                "calls/$callId/end",
+                "POST",
+                JSONObject().put("reason", reason),
+                true,
+            ).getJSONObject("call"),
+        )
+
     private suspend fun sendAttachmentMessage(conversationId: String, kind: String, attachmentId: String): TaredMessage {
         val body = JSONObject()
             .put("clientMessageId", UUID.randomUUID().toString())
@@ -378,6 +412,41 @@ private fun parseFrameOption(json: JSONObject): TaredFrameOption =
         isEnabled = json.getBoolean("isEnabled"),
     )
 
+fun parseCallSummary(json: JSONObject): TaredCallSummary =
+    TaredCallSummary(
+        id = json.getString("id"),
+        conversationId = json.getString("conversationId"),
+        callerUserId = json.getString("callerUserId"),
+        calleeUserId = json.getString("calleeUserId"),
+        state = json.getString("state"),
+        mediaMode = json.getString("mediaMode"),
+        createdAt = json.getString("createdAt"),
+        acceptedAt = json.optNullableString("acceptedAt"),
+        rejectedAt = json.optNullableString("rejectedAt"),
+        endedAt = json.optNullableString("endedAt"),
+        expiresAt = json.getString("expiresAt"),
+        endedReason = json.optNullableString("endedReason"),
+    )
+
+private fun parseCallResponse(json: JSONObject): TaredCallResponse =
+    TaredCallResponse(
+        call = parseCallSummary(json.getJSONObject("call")),
+        iceServers = json.optJSONArray("iceServers")?.mapObjects(::parseIceServer) ?: emptyList(),
+    )
+
+private fun parseIceServer(json: JSONObject): TaredIceServer {
+    val urls = when (val rawUrls = json.get("urls")) {
+        is JSONArray -> rawUrls.mapStrings()
+        is String -> listOf(rawUrls)
+        else -> emptyList()
+    }
+    return TaredIceServer(
+        urls = urls,
+        username = json.optNullableString("username"),
+        credential = json.optNullableString("credential"),
+    )
+}
+
 fun JSONObject.optNullableString(name: String): String? =
     if (has(name) && !isNull(name)) optString(name) else null
 
@@ -392,3 +461,6 @@ fun JSONObject.putOptional(name: String, value: Int?): JSONObject =
 
 inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<T> =
     List(length()) { index -> transform(getJSONObject(index)) }
+
+fun JSONArray.mapStrings(): List<String> =
+    List(length()) { index -> getString(index) }

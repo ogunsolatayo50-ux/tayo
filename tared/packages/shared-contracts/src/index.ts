@@ -27,3 +27,109 @@ export interface MessageEncryptionDescriptor {
   mode: EncryptionMode;
   version: number;
 }
+
+export interface DeviceSummary {
+  id: TaredId;
+  platform: DevicePlatform;
+  deviceName: string;
+  pushToken: string | null;
+  lastSeenAt: IsoTimestamp | null;
+  createdAt: IsoTimestamp;
+}
+
+export interface UserSummary {
+  id: TaredId;
+  email: string;
+  displayName: string;
+  avatarMediaId: string | null;
+  themePreference: string | null;
+  frameOptionId: string | null;
+}
+
+export interface SessionSummary {
+  token: string;
+  expiresAt: IsoTimestamp;
+}
+
+export interface AuthResponse {
+  user: UserSummary;
+  session: SessionSummary;
+  device: DeviceSummary;
+}
+
+export interface AuthDeviceInput {
+  platform: DevicePlatform;
+  deviceName: string;
+  pushToken?: string | null;
+}
+
+export interface SignupRequest {
+  email: string;
+  password: string;
+  displayName: string;
+  device: AuthDeviceInput;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+  device: AuthDeviceInput;
+}
+
+export interface ConversationParticipantSummary {
+  userId: TaredId;
+  displayName: string;
+}
+
+export interface ConversationSummary {
+  id: TaredId;
+  type: ConversationType;
+  participants: ConversationParticipantSummary[];
+  createdAt: IsoTimestamp;
+  updatedAt: IsoTimestamp;
+  lastMessage: MessageEnvelope | null;
+}
+
+export interface DirectConversationRequest {
+  participantUserId: TaredId;
+}
+
+export interface MessageEnvelope {
+  id: TaredId;
+  conversationId: TaredId;
+  senderUserId: TaredId;
+  senderDeviceId: TaredId | null;
+  clientMessageId: string;
+  kind: MessageKind;
+  body: Record<string, unknown> | null;
+  attachment: { id: TaredId } | null;
+  encryption: MessageEncryptionDescriptor;
+  createdAt: IsoTimestamp;
+  reactions: MessageReactionSummary[];
+}
+
+export interface MessageReactionSummary {
+  id: TaredId;
+  emoji: string;
+  userId: TaredId;
+  createdAt: IsoTimestamp;
+}
+
+export interface SendMessageRequest {
+  clientMessageId: string;
+  kind: MessageKind;
+  body?: Record<string, unknown>;
+  attachmentId?: TaredId;
+  encryption: MessageEncryptionDescriptor;
+}
+
+export interface RealtimeReadyPayload {
+  userId: TaredId;
+  deviceId: TaredId;
+  connectedAt: IsoTimestamp;
+}
+
+export interface RealtimeMessageCreatedPayload {
+  conversationId: TaredId;
+  message: MessageEnvelope;
+}

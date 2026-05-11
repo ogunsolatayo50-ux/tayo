@@ -8,6 +8,7 @@ import { HealthModule } from "./modules/health/health.module";
 import { KeysModule } from "./modules/keys/keys.module";
 import { MediaModule } from "./modules/media/media.module";
 import { MessagesModule } from "./modules/messages/messages.module";
+import { RealtimeModule } from "./modules/realtime/realtime.module";
 import { StoriesModule } from "./modules/stories/stories.module";
 import { UsersModule } from "./modules/users/users.module";
 import { validateEnv } from "./config/env.validation";
@@ -26,6 +27,7 @@ import { PrismaModule } from "./prisma/prisma.module";
     DevicesModule,
     KeysModule,
     ConversationsModule,
+    RealtimeModule,
     MessagesModule,
     MediaModule,
     StoriesModule,

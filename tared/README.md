@@ -2,26 +2,34 @@
 
 Tared is a native iOS and Android messaging app with the promise of unladen communication: no ads, no behavioral tracking, and no unnecessary bloat.
 
-This repository area currently contains the approved planning docs plus the backend/database foundation scaffold.
+This repository area contains the approved planning docs, backend/database foundation, native iOS scaffold, and native Android scaffold/integration work for the Tared alpha.
 
-## Backend Foundation
+## Current Alpha Status
 
-Path: `tared/apps/api`
+Backend path: `tared/apps/api`
+
+Mobile paths:
+- iOS: `tared/apps/ios`
+- Android: `tared/apps/android`
 
 Included:
-- NestJS API scaffold.
-- Strict TypeScript config.
-- Prisma schema for PostgreSQL.
-- E2EE-ready user/device/key/message/media/call data model.
+- NestJS API with auth, chat, private media, stories, profile/frames, and call signaling foundation.
+- Prisma schema for PostgreSQL with E2EE-ready user/device/key/message/media/call data model.
 - Redis-ready configuration placeholder.
 - Health endpoint at `/v2/health`.
-- Empty domain modules for auth, users, devices, keys, conversations, messages, media, stories, and calls.
+- Native SwiftUI iOS app scaffold and feature wiring.
+- Native Kotlin + Jetpack Compose Android app scaffold and feature wiring.
+- Android Gradle wrapper and Windows build instructions.
 
-Not included yet:
-- Product feature implementations.
-- Full Signal-grade E2EE.
-- Voice, calls, stories, or media upload flows.
-- iOS or Android app scaffolds.
+Verified:
+- Android debug build: `gradlew.bat assembleDebug` passed after Android build tooling was installed.
+
+Still required before 20-user tester links:
+- Real native WebRTC media implementation on iOS and Android.
+- iOS build verification on Mac/Xcode.
+- Backend deployment and release smoke tests.
+- Internal iOS and Android distribution artifacts.
+- Full real-device QA checklist.
 
 ## Local Services
 
@@ -45,4 +53,14 @@ npm run test
 npm run build
 ```
 
-The scaffold keeps all feature modules empty until the next approved Day-1/Day-2 task.
+## Android Checks
+
+From `tared/apps/android` on Windows:
+
+```powershell
+.\gradlew.bat --version
+.\gradlew.bat tasks
+.\gradlew.bat assembleDebug
+```
+
+Do not commit `local.properties`; use `local.properties.example` for machine-specific Android SDK path guidance.

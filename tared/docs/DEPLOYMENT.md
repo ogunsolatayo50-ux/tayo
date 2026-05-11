@@ -107,6 +107,11 @@ Requirements:
 - Internal build notes include known limitations.
 - No public Play Store listing.
 
+Current hardening status:
+- Android Gradle wrapper exists under `tared/apps/android`.
+- `gradlew.bat assembleDebug` has passed on the local Windows environment after Android build tooling was installed.
+- `local.properties` remains machine-specific and must not be committed.
+
 Smoke before invite:
 - Signup/login.
 - Chat text.
@@ -134,4 +139,3 @@ Minimum:
 - Health endpoint.
 
 Do not claim enterprise observability in alpha.
-

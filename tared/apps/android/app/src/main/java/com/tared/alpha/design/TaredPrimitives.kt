@@ -16,6 +16,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +89,34 @@ fun TaredPrimaryButton(
     ) {
         Text(label, fontWeight = FontWeight.SemiBold)
     }
+}
+
+@Composable
+fun TaredTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        label = { Text(label) },
+        singleLine = singleLine,
+        shape = RoundedCornerShape(TaredRadius.Control),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = TaredColors.SurfaceRaised,
+            unfocusedContainerColor = TaredColors.SurfaceRaised,
+            focusedTextColor = TaredColors.TextPrimary,
+            unfocusedTextColor = TaredColors.TextPrimary,
+            focusedLabelColor = TaredColors.AccentCyan,
+            unfocusedLabelColor = TaredColors.TextMuted,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
 }
 
 @Composable

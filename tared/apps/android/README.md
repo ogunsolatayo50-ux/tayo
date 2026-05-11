@@ -1,18 +1,21 @@
 # Tared Android
 
-Native Android scaffold for the Tared Day-1 alpha foundation.
+Native Android app scaffold for the Tared alpha.
 
 ## Scope
 
-This folder contains only the Kotlin + Jetpack Compose app shell:
+This folder contains the Kotlin + Jetpack Compose alpha app shell:
 
 - App entry point
-- Authentication placeholders
+- Backend-wired signup/login/session restore
 - Protected navigation shell
-- Placeholder chat, story, profile, and call screens
+- User search and direct chat creation
+- Conversation list and direct chat text messaging
+- Realtime wrapper for the `/v2/realtime` Socket.IO namespace
+- Story and call screens reserved for Day-3 and Day-4 implementation
 - Tared design tokens based on the Dark Blue Futuristic alpha direction
 
-Feature logic, network clients, realtime messaging, media, and WebRTC are intentionally deferred to the assigned Day-2 through Day-4 tasks.
+Voice, GIFs, stories, media upload, calls, and full E2EE remain deferred to the assigned Day-3 and Day-4 tasks.
 
 ## Local Build
 

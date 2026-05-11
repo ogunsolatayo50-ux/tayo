@@ -7,26 +7,51 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.tared.alpha.data.TaredMessage
 import com.tared.alpha.design.TaredColors
 import com.tared.alpha.design.TaredGlassCard
 import com.tared.alpha.design.TaredRadius
 import com.tared.alpha.design.TaredScreen
 import com.tared.alpha.design.TaredSectionHeader
 import com.tared.alpha.design.TaredSpacing
+import com.tared.alpha.design.TaredTextField
+import com.tared.alpha.state.TaredAppModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun DirectChatScreen(
+    appModel: TaredAppModel,
     conversationId: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scope = rememberCoroutineScope()
+    var draft by remember { mutableStateOf("") }
+
+    LaunchedEffect(conversationId) {
+        appModel.loadMessages(conversationId)
+    }
+
+    DisposableEffect(conversationId) {
+        onDispose { appModel.leaveConversation(conversationId) }
+    }
+
     TaredScreen(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -35,24 +60,59 @@ fun DirectChatScreen(
         ) {
             TaredSectionHeader(
                 title = "Direct Chat",
-                detail = conversationId,
+                detail = appModel.realtimeStatus,
             )
             TextButton(onClick = onBack) {
                 Text("Back", color = TaredColors.AccentCyan)
             }
         }
-        MessageBubble(text = "Text messages connect here in Day 2.", isSent = false)
-        MessageBubble(text = "Voice, emoji reactions, and GIFs land in Day 3.", isSent = true)
+        if (appModel.isLoading) {
+            CircularProgressIndicator(color = TaredColors.AccentCyan)
+        }
+        appModel.messagesByConversation[conversationId].orEmpty().forEach { message ->
+            MessageBubble(
+                message = message,
+                isSent = message.senderUserId == appModel.currentUser?.id,
+            )
+        }
         TaredGlassCard {
-            Text("Composer placeholder", color = TaredColors.TextSecondary, fontWeight = FontWeight.SemiBold)
-            Text("The native composer shell is ready for realtime text and media controls.", color = TaredColors.TextMuted)
+            Text("Text composer", color = TaredColors.TextSecondary, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(TaredSpacing.Small)) {
+                TaredTextField(
+                    value = draft,
+                    onValueChange = {
+                        draft = it
+                        if (it.isBlank()) {
+                            appModel.typingStopped(conversationId)
+                        } else {
+                            appModel.typingStarted(conversationId)
+                        }
+                    },
+                    label = "Message",
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    onClick = {
+                        val text = draft
+                        draft = ""
+                        scope.launch {
+                            appModel.sendText(text, conversationId)
+                        }
+                    },
+                ) {
+                    Text("Send")
+                }
+            }
+            appModel.errorMessage?.let { message ->
+                Text(message, color = TaredColors.AccentOrange)
+            }
         }
     }
 }
 
 @Composable
 private fun MessageBubble(
-    text: String,
+    message: TaredMessage,
     isSent: Boolean,
 ) {
     Box(
@@ -60,7 +120,7 @@ private fun MessageBubble(
         contentAlignment = if (isSent) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
         Text(
-            text = text,
+            text = message.text.orEmpty(),
             color = TaredColors.TextPrimary,
             modifier = Modifier
                 .fillMaxWidth(0.78f)

@@ -7,11 +7,14 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import com.tared.alpha.features.auth.LoginScreen
 import com.tared.alpha.features.auth.SignupScreen
 import com.tared.alpha.features.calls.CallsScreen
@@ -20,6 +23,7 @@ import com.tared.alpha.features.chats.DirectChatScreen
 import com.tared.alpha.features.profile.ProfileSettingsScreen
 import com.tared.alpha.features.stories.StoriesScreen
 import com.tared.alpha.navigation.TaredDestination
+import com.tared.alpha.state.TaredAppModel
 
 private enum class AuthMode {
     Login,
@@ -28,28 +32,33 @@ private enum class AuthMode {
 
 @Composable
 fun TaredApp() {
-    var isAuthenticated by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val appModel = remember { TaredAppModel(context.applicationContext) }
     var authMode by rememberSaveable { mutableStateOf(AuthMode.Login.name) }
 
-    if (!isAuthenticated) {
+    LaunchedEffect(Unit) {
+        appModel.restoreSession()
+    }
+
+    if (!appModel.isAuthenticated) {
         when (AuthMode.valueOf(authMode)) {
             AuthMode.Login -> LoginScreen(
-                onLogin = { isAuthenticated = true },
+                appModel = appModel,
                 onShowSignup = { authMode = AuthMode.Signup.name },
             )
 
             AuthMode.Signup -> SignupScreen(
-                onSignup = { isAuthenticated = true },
+                appModel = appModel,
                 onShowLogin = { authMode = AuthMode.Login.name },
             )
         }
     } else {
-        TaredAppShell()
+        TaredAppShell(appModel = appModel)
     }
 }
 
 @Composable
-private fun TaredAppShell() {
+private fun TaredAppShell(appModel: TaredAppModel) {
     var selectedRoute by rememberSaveable { mutableStateOf(TaredDestination.Chats.route) }
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -71,6 +80,7 @@ private fun TaredAppShell() {
         },
     ) { contentPadding ->
         TaredContent(
+            appModel = appModel,
             contentPadding = contentPadding,
             selectedRoute = selectedRoute,
             activeConversationId = activeConversationId,
@@ -86,6 +96,7 @@ private fun TaredAppShell() {
 
 @Composable
 private fun TaredContent(
+    appModel: TaredAppModel,
     contentPadding: PaddingValues,
     selectedRoute: String,
     activeConversationId: String?,
@@ -96,6 +107,7 @@ private fun TaredContent(
 
     if (activeConversationId != null) {
         DirectChatScreen(
+            appModel = appModel,
             conversationId = activeConversationId,
             onBack = onCloseConversation,
             modifier = modifier,
@@ -105,14 +117,16 @@ private fun TaredContent(
 
     when (selectedRoute) {
         TaredDestination.Chats.route -> ChatListScreen(
+            appModel = appModel,
             onOpenConversation = onOpenConversation,
             modifier = modifier,
         )
 
         TaredDestination.Stories.route -> StoriesScreen(modifier = modifier)
         TaredDestination.Calls.route -> CallsScreen(modifier = modifier)
-        TaredDestination.Profile.route -> ProfileSettingsScreen(modifier = modifier)
+        TaredDestination.Profile.route -> ProfileSettingsScreen(appModel = appModel, modifier = modifier)
         else -> ChatListScreen(
+            appModel = appModel,
             onOpenConversation = onOpenConversation,
             modifier = modifier,
         )

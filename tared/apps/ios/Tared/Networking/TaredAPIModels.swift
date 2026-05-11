@@ -20,6 +20,19 @@ enum TaredMediaKind: String, Codable {
     case avatar
 }
 
+enum TaredCallState: String, Codable {
+    case ringing
+    case accepted
+    case rejected
+    case ended
+    case expired
+}
+
+enum TaredCallMediaMode: String, Codable {
+    case audio
+    case video
+}
+
 enum TaredEncryptionMode: String, Codable {
     case alphaPlaintext = "alpha_plaintext"
     case e2eeV1 = "e2ee_v1"
@@ -221,6 +234,95 @@ struct TaredProfileUpdateResponse: Codable {
 struct TaredFrameSetResponse: Codable {
     let user: TaredUser
     let frame: TaredFrameOption
+}
+
+struct TaredIceServer: Codable, Hashable {
+    let urls: [String]
+    let username: String?
+    let credential: String?
+}
+
+struct TaredCallSummary: Codable, Identifiable, Hashable {
+    let id: String
+    let conversationId: String
+    let callerUserId: String
+    let calleeUserId: String
+    let state: TaredCallState
+    let mediaMode: TaredCallMediaMode
+    let createdAt: String
+    let acceptedAt: String?
+    let rejectedAt: String?
+    let endedAt: String?
+    let expiresAt: String
+    let endedReason: String?
+}
+
+struct TaredCallResponse: Codable {
+    let call: TaredCallSummary
+    let iceServers: [TaredIceServer]
+}
+
+struct TaredCallMutationResponse: Codable {
+    let call: TaredCallSummary
+}
+
+struct TaredSessionDescription: Codable, Hashable {
+    let type: String
+    let sdp: String
+}
+
+struct TaredIceCandidate: Codable, Hashable {
+    let candidate: String
+    let sdpMid: String?
+    let sdpMLineIndex: Int?
+}
+
+struct TaredRealtimeCallRingingPayload: Codable {
+    let call: TaredCallSummary
+}
+
+struct TaredRealtimeCallAcceptedPayload: Codable {
+    let callId: String
+    let acceptedByUserId: String
+    let state: TaredCallState?
+}
+
+struct TaredRealtimeCallRejectedPayload: Codable {
+    let callId: String
+    let rejectedByUserId: String
+    let reason: String?
+}
+
+struct TaredRealtimeCallEndedPayload: Codable {
+    let callId: String
+    let endedByUserId: String
+    let reason: String?
+}
+
+struct TaredRealtimeCallDescriptionPayload: Codable {
+    let callId: String
+    let targetUserId: String?
+    let fromUserId: String?
+    let type: String
+    let sdp: String
+    let call: TaredCallSummary?
+}
+
+struct TaredRealtimeCallIceCandidatePayload: Codable {
+    let callId: String
+    let targetUserId: String?
+    let fromUserId: String?
+    let candidate: TaredIceCandidate
+    let call: TaredCallSummary?
+}
+
+struct TaredRealtimeCallMediaStatePayload: Codable {
+    let callId: String
+    let targetUserId: String?
+    let fromUserId: String?
+    let audioMuted: Bool
+    let cameraEnabled: Bool
+    let call: TaredCallSummary?
 }
 
 struct TaredRealtimeMessageCreatedPayload: Codable {

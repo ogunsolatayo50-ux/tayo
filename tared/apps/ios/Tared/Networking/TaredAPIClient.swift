@@ -259,6 +259,53 @@ final class TaredAPIClient {
         )
     }
 
+    func createCall(conversationId: String, targetUserId: String?, mediaMode: TaredCallMediaMode) async throws -> TaredCallResponse {
+        try await request(
+            "calls",
+            method: "POST",
+            body: CreateCallRequest(
+                conversationId: conversationId,
+                targetUserId: targetUserId,
+                mediaMode: mediaMode
+            ),
+            requiresAuth: true
+        )
+    }
+
+    func call(callId: String) async throws -> TaredCallResponse {
+        try await request("calls/\(callId)", requiresAuth: true)
+    }
+
+    func acceptCall(callId: String) async throws -> TaredCallSummary {
+        let response: TaredCallMutationResponse = try await request(
+            "calls/\(callId)/accept",
+            method: "POST",
+            body: EmptyBody(),
+            requiresAuth: true
+        )
+        return response.call
+    }
+
+    func rejectCall(callId: String, reason: String = "declined") async throws -> TaredCallSummary {
+        let response: TaredCallMutationResponse = try await request(
+            "calls/\(callId)/reject",
+            method: "POST",
+            body: CallReasonRequest(reason: reason),
+            requiresAuth: true
+        )
+        return response.call
+    }
+
+    func endCall(callId: String, reason: String = "ended") async throws -> TaredCallSummary {
+        let response: TaredCallMutationResponse = try await request(
+            "calls/\(callId)/end",
+            method: "POST",
+            body: CallReasonRequest(reason: reason),
+            requiresAuth: true
+        )
+        return response.call
+    }
+
     var realtimeURL: URL {
         config.socketURL
     }
@@ -436,6 +483,16 @@ private struct UpdateProfileRequest: Encodable {
 
 private struct SetFrameRequest: Encodable {
     let frameOptionId: String
+}
+
+private struct CreateCallRequest: Encodable {
+    let conversationId: String
+    let targetUserId: String?
+    let mediaMode: TaredCallMediaMode
+}
+
+private struct CallReasonRequest: Encodable {
+    let reason: String
 }
 
 private struct EmptyBody: Encodable {}

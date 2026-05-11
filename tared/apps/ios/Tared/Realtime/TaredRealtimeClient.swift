@@ -3,6 +3,15 @@ import Foundation
 final class TaredRealtimeClient {
     var onMessageCreated: ((TaredRealtimeMessageCreatedPayload) -> Void)?
     var onTypingUpdated: ((TaredTypingUpdatedPayload) -> Void)?
+    var onCallRinging: ((TaredRealtimeCallRingingPayload) -> Void)?
+    var onCallAccepted: ((TaredRealtimeCallAcceptedPayload) -> Void)?
+    var onCallRejected: ((TaredRealtimeCallRejectedPayload) -> Void)?
+    var onCallEnded: ((TaredRealtimeCallEndedPayload) -> Void)?
+    var onCallOffer: ((TaredRealtimeCallDescriptionPayload) -> Void)?
+    var onCallAnswer: ((TaredRealtimeCallDescriptionPayload) -> Void)?
+    var onCallIceCandidate: ((TaredRealtimeCallIceCandidatePayload) -> Void)?
+    var onCallMediaState: ((TaredRealtimeCallMediaStatePayload) -> Void)?
+    var onCallError: ((String) -> Void)?
     var onError: ((String) -> Void)?
 
     private let socketURL: URL
@@ -46,6 +55,76 @@ final class TaredRealtimeClient {
 
     func typingStopped(conversationId: String) {
         emit("client:typing.stop", payload: ["conversationId": conversationId])
+    }
+
+    func ringCall(callId: String) {
+        emit("call:ring", payload: ["callId": callId])
+    }
+
+    func acceptCall(callId: String) {
+        emit("client:call.accept", payload: ["callId": callId])
+    }
+
+    func rejectCall(callId: String, reason: String) {
+        emit("client:call.reject", payload: ["callId": callId, "reason": reason])
+    }
+
+    func endCall(callId: String, reason: String) {
+        emit("client:call.end", payload: ["callId": callId, "reason": reason])
+    }
+
+    func sendCallOffer(callId: String, targetUserId: String, description: TaredSessionDescription) {
+        emit(
+            "client:call.offer",
+            payload: [
+                "callId": callId,
+                "targetUserId": targetUserId,
+                "type": description.type,
+                "sdp": description.sdp
+            ]
+        )
+    }
+
+    func sendCallAnswer(callId: String, targetUserId: String, description: TaredSessionDescription) {
+        emit(
+            "client:call.answer",
+            payload: [
+                "callId": callId,
+                "targetUserId": targetUserId,
+                "type": description.type,
+                "sdp": description.sdp
+            ]
+        )
+    }
+
+    func sendIceCandidate(callId: String, targetUserId: String, candidate: TaredIceCandidate) {
+        var candidatePayload: [String: Any] = ["candidate": candidate.candidate]
+        if let sdpMid = candidate.sdpMid {
+            candidatePayload["sdpMid"] = sdpMid
+        }
+        if let sdpMLineIndex = candidate.sdpMLineIndex {
+            candidatePayload["sdpMLineIndex"] = sdpMLineIndex
+        }
+        emit(
+            "client:call.ice_candidate",
+            payload: [
+                "callId": callId,
+                "targetUserId": targetUserId,
+                "candidate": candidatePayload
+            ]
+        )
+    }
+
+    func sendMediaState(callId: String, targetUserId: String, audioMuted: Bool, cameraEnabled: Bool) {
+        emit(
+            "client:call.media_state",
+            payload: [
+                "callId": callId,
+                "targetUserId": targetUserId,
+                "audioMuted": audioMuted,
+                "cameraEnabled": cameraEnabled
+            ]
+        )
     }
 
     private func receiveLoop() {
@@ -107,6 +186,24 @@ final class TaredRealtimeClient {
                 onMessageCreated?(try JSONDecoder().decode(TaredRealtimeMessageCreatedPayload.self, from: payloadData))
             case "server:typing.updated":
                 onTypingUpdated?(try JSONDecoder().decode(TaredTypingUpdatedPayload.self, from: payloadData))
+            case "server:call.ringing":
+                onCallRinging?(try JSONDecoder().decode(TaredRealtimeCallRingingPayload.self, from: payloadData))
+            case "server:call.accepted":
+                onCallAccepted?(try JSONDecoder().decode(TaredRealtimeCallAcceptedPayload.self, from: payloadData))
+            case "server:call.rejected":
+                onCallRejected?(try JSONDecoder().decode(TaredRealtimeCallRejectedPayload.self, from: payloadData))
+            case "server:call.ended":
+                onCallEnded?(try JSONDecoder().decode(TaredRealtimeCallEndedPayload.self, from: payloadData))
+            case "server:call.offer":
+                onCallOffer?(try JSONDecoder().decode(TaredRealtimeCallDescriptionPayload.self, from: payloadData))
+            case "server:call.answer":
+                onCallAnswer?(try JSONDecoder().decode(TaredRealtimeCallDescriptionPayload.self, from: payloadData))
+            case "server:call.ice_candidate":
+                onCallIceCandidate?(try JSONDecoder().decode(TaredRealtimeCallIceCandidatePayload.self, from: payloadData))
+            case "server:call.media_state":
+                onCallMediaState?(try JSONDecoder().decode(TaredRealtimeCallMediaStatePayload.self, from: payloadData))
+            case "server:call.error", "call:error":
+                onCallError?(String(data: payloadData, encoding: .utf8) ?? "Call signaling error")
             case "server:error":
                 onError?(String(data: payloadData, encoding: .utf8) ?? "Realtime error")
             default:

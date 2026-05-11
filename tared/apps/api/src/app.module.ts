@@ -8,6 +8,7 @@ import { HealthModule } from "./modules/health/health.module";
 import { KeysModule } from "./modules/keys/keys.module";
 import { MediaModule } from "./modules/media/media.module";
 import { MessagesModule } from "./modules/messages/messages.module";
+import { ProfileModule } from "./modules/profile/profile.module";
 import { RealtimeModule } from "./modules/realtime/realtime.module";
 import { StoriesModule } from "./modules/stories/stories.module";
 import { UsersModule } from "./modules/users/users.module";
@@ -31,6 +32,7 @@ import { PrismaModule } from "./prisma/prisma.module";
     MessagesModule,
     MediaModule,
     StoriesModule,
+    ProfileModule,
     CallsModule
   ]
 })

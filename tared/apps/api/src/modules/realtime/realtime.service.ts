@@ -23,6 +23,31 @@ export class RealtimeService {
       isTyping
     });
   }
+
+  emitReactionAdded(conversationId: string, messageId: string, reaction: unknown): void {
+    this.server?.to(conversationRoom(conversationId)).emit("server:message.reaction_added", {
+      conversationId,
+      messageId,
+      reaction
+    });
+  }
+
+  emitReactionRemoved(conversationId: string, messageId: string, reactionId: string, userId: string): void {
+    this.server?.to(conversationRoom(conversationId)).emit("server:message.reaction_removed", {
+      conversationId,
+      messageId,
+      reactionId,
+      userId
+    });
+  }
+
+  emitStoryCreated(story: unknown): void {
+    this.server?.emit("server:story.created", { story });
+  }
+
+  emitStoryDeleted(storyId: string, userId: string): void {
+    this.server?.emit("server:story.deleted", { storyId, userId });
+  }
 }
 
 export function userRoom(userId: string): string {

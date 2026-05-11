@@ -1,7 +1,8 @@
 import { ForbiddenException, Injectable } from "@nestjs/common";
-import { EncryptionMode, MessageKind, Prisma } from "@prisma/client";
+import { EncryptionMode, MediaKind, MessageKind, Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { ConversationsService } from "../conversations/conversations.service";
+import { MediaService } from "../media/media.service";
 import { RealtimeService } from "../realtime/realtime.service";
 
 export interface SendMessageDto {
@@ -40,12 +41,14 @@ export class MessagesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly conversationsService: ConversationsService,
+    private readonly mediaService: MediaService,
     private readonly realtimeService: RealtimeService
   ) {}
 
   async sendMessage(conversationId: string, userId: string, deviceId: string, dto: SendMessageDto) {
     await this.conversationsService.assertParticipant(conversationId, userId);
     const normalized = normalizeMessage(dto);
+    await this.assertAttachment(conversationId, userId, normalized);
 
     const existing = await this.prisma.message.findUnique({
       where: {
@@ -124,6 +127,79 @@ export class MessagesService {
       }
     };
   }
+
+  async addReaction(messageId: string, userId: string, dto: AddReactionDto) {
+    const message = await this.findMessageForReaction(messageId);
+    await this.conversationsService.assertParticipant(message.conversationId, userId);
+    const emojiKey = normalizeEmoji(dto.emoji);
+    const reaction = await this.prisma.reaction.upsert({
+      where: {
+        messageId_userId_emojiKey: {
+          messageId,
+          userId,
+          emojiKey
+        }
+      },
+      update: {},
+      create: {
+        messageId,
+        userId,
+        emojiKey
+      }
+    });
+    const payload = toReactionSummary(reaction);
+    this.realtimeService.emitReactionAdded(message.conversationId, messageId, payload);
+
+    return { reaction: payload };
+  }
+
+  async removeReaction(messageId: string, reactionId: string, userId: string) {
+    const reaction = await this.prisma.reaction.findUnique({
+      where: { id: reactionId },
+      include: { message: true }
+    });
+
+    if (reaction === null || reaction.messageId !== messageId || reaction.userId !== userId) {
+      throw new ForbiddenException("Reaction access denied");
+    }
+
+    await this.conversationsService.assertParticipant(reaction.message.conversationId, userId);
+    await this.prisma.reaction.delete({ where: { id: reactionId } });
+    this.realtimeService.emitReactionRemoved(reaction.message.conversationId, messageId, reactionId, userId);
+
+    return { ok: true };
+  }
+
+  private async assertAttachment(
+    conversationId: string,
+    userId: string,
+    normalized: Required<Omit<SendMessageDto, "attachmentId" | "body">> & { attachmentId?: string; body?: Record<string, unknown> }
+  ): Promise<void> {
+    if (normalized.kind === MessageKind.text) {
+      return;
+    }
+
+    if (normalized.attachmentId === undefined) {
+      throw new ForbiddenException("Attachment id is required");
+    }
+
+    const mediaKind = normalized.kind === MessageKind.voice ? MediaKind.voice : MediaKind.gif;
+    await this.mediaService.assertMessageAttachmentUsable(userId, conversationId, normalized.attachmentId, mediaKind);
+  }
+
+  private async findMessageForReaction(messageId: string) {
+    const message = await this.prisma.message.findUnique({ where: { id: messageId } });
+
+    if (message === null || message.deletedAt !== null) {
+      throw new ForbiddenException("Message not found");
+    }
+
+    return message;
+  }
+}
+
+export interface AddReactionDto {
+  emoji: string;
 }
 
 export function toMessageEnvelope(message: MessageRecord) {
@@ -155,27 +231,46 @@ function normalizeMessage(dto: SendMessageDto): Required<Omit<SendMessageDto, "a
     throw new ForbiddenException("clientMessageId is required");
   }
 
-  if (dto.kind !== "text") {
-    throw new ForbiddenException("Only text messages are in Day-2 backend scope");
-  }
-
   if (dto.encryption?.mode !== "alpha_plaintext" || dto.encryption.version !== 0) {
-    throw new ForbiddenException("Day-2 text messages require alpha_plaintext envelope metadata");
+    throw new ForbiddenException("Alpha messages require alpha_plaintext envelope metadata");
   }
 
-  if (typeof dto.body?.text !== "string" || dto.body.text.trim().length === 0) {
+  if (dto.kind === MessageKind.text && (typeof dto.body?.text !== "string" || dto.body.text.trim().length === 0)) {
     throw new ForbiddenException("Text body is required");
+  }
+
+  if (dto.kind !== MessageKind.text && dto.kind !== MessageKind.voice && dto.kind !== MessageKind.gif) {
+    throw new ForbiddenException("Unsupported Day-3 message kind");
   }
 
   return {
     clientMessageId: dto.clientMessageId.trim(),
-    kind: MessageKind.text,
-    body: { text: dto.body.text.trim() },
+    kind: dto.kind,
+    body: dto.kind === MessageKind.text ? { text: String(dto.body?.text).trim() } : {},
     encryption: {
       mode: EncryptionMode.alpha_plaintext,
       version: 0
     },
     ...(dto.attachmentId === undefined ? {} : { attachmentId: dto.attachmentId })
+  };
+}
+
+function normalizeEmoji(emoji: string): string {
+  const allowed = new Set(["heart", "laugh", "wow", "sad", "fire", "thumbs_up"]);
+
+  if (!allowed.has(emoji)) {
+    throw new ForbiddenException("Unsupported reaction emoji");
+  }
+
+  return emoji;
+}
+
+function toReactionSummary(reaction: { id: string; emojiKey: string; userId: string; createdAt: Date }) {
+  return {
+    id: reaction.id,
+    emoji: reaction.emojiKey,
+    userId: reaction.userId,
+    createdAt: reaction.createdAt.toISOString()
   };
 }
 

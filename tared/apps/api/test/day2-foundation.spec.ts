@@ -5,6 +5,7 @@ import { TaredEnv } from "../src/config/env.validation";
 import { AuthService } from "../src/modules/auth/auth.service";
 import { AuthenticatedPrincipal } from "../src/modules/auth/auth.types";
 import { ConversationsService } from "../src/modules/conversations/conversations.service";
+import { MediaService } from "../src/modules/media/media.service";
 import { MessagesService } from "../src/modules/messages/messages.service";
 import { RealtimeGateway } from "../src/modules/realtime/realtime.gateway";
 import { RealtimeService } from "../src/modules/realtime/realtime.service";
@@ -25,7 +26,12 @@ describe("Day 2 auth, chat, message, and realtime foundation", () => {
     );
     conversationsService = new ConversationsService(prisma.asPrisma());
     realtimeService = new RealtimeService();
-    messagesService = new MessagesService(prisma.asPrisma(), conversationsService, realtimeService);
+    messagesService = new MessagesService(
+      prisma.asPrisma(),
+      conversationsService,
+      { assertMessageAttachmentUsable: jest.fn() } as unknown as MediaService,
+      realtimeService
+    );
   });
 
   it("signs up, logs in, and returns the authenticated current user", async () => {

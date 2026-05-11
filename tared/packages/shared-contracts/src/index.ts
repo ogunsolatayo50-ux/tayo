@@ -102,7 +102,7 @@ export interface MessageEnvelope {
   clientMessageId: string;
   kind: MessageKind;
   body: Record<string, unknown> | null;
-  attachment: { id: TaredId } | null;
+  attachment: { id: TaredId } | MediaSummary | null;
   encryption: MessageEncryptionDescriptor;
   createdAt: IsoTimestamp;
   reactions: MessageReactionSummary[];
@@ -121,6 +121,77 @@ export interface SendMessageRequest {
   body?: Record<string, unknown>;
   attachmentId?: TaredId;
   encryption: MessageEncryptionDescriptor;
+}
+
+export interface MediaSummary {
+  id: TaredId;
+  ownerUserId: TaredId;
+  conversationId: TaredId | null;
+  kind: MediaKind;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  durationMs: number | null;
+  width: number | null;
+  height: number | null;
+  encryption: {
+    mode: EncryptionMode;
+    keyRef: string | null;
+  };
+  isComplete: boolean;
+  createdAt: IsoTimestamp;
+}
+
+export interface CreateMediaUploadRequest {
+  kind: MediaKind;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  conversationId?: TaredId;
+  durationMs?: number;
+  width?: number;
+  height?: number;
+  sha256?: string;
+}
+
+export interface CompleteMediaUploadRequest {
+  dataBase64: string;
+  sha256?: string;
+}
+
+export interface CreateStoryRequest {
+  mediaId: TaredId;
+  captionAlpha?: string;
+}
+
+export interface StorySummary {
+  id: TaredId;
+  userId: TaredId;
+  displayName: string | null;
+  mediaId: TaredId;
+  media: MediaSummary | null;
+  captionAlpha: string | null;
+  createdAt: IsoTimestamp;
+  expiresAt: IsoTimestamp;
+  deletedAt: IsoTimestamp | null;
+}
+
+export interface UpdateProfileRequest {
+  displayName?: string;
+  avatarMediaId?: TaredId | null;
+  themePreference?: string | null;
+}
+
+export interface FrameOptionSummary {
+  id: TaredId;
+  key: string;
+  displayName: string;
+  themeFamily: string;
+  isEnabled: boolean;
+}
+
+export interface SetProfileFrameRequest {
+  frameOptionId: TaredId;
 }
 
 export interface RealtimeReadyPayload {

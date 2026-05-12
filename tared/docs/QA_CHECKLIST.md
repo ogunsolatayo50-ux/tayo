@@ -10,12 +10,18 @@
 ## Backend
 
 - [ ] `GET /v2/health` returns ok.
+- [ ] `GET /v2/health/ready` returns ready only when database access works.
+- [ ] Startup logs include service/port context without secrets.
+- [ ] Requests include `X-Request-Id`.
 - [ ] Signup creates user, session, and device.
 - [ ] Login creates/updates session and device.
 - [ ] Logout revokes session.
 - [ ] Authenticated endpoints reject missing/invalid token.
 - [ ] Rate limiting applies to auth endpoints.
+- [ ] Basic alpha rate limiting applies to message/media/call signaling paths.
 - [ ] CORS and security headers are configured.
+- [ ] `DATABASE_URL`, `SESSION_SECRET`, `PORT`, and `NODE_ENV` are required in deployed runtime.
+- [ ] Prisma migrations exist, are reviewed, and deploy cleanly against alpha PostgreSQL.
 - [ ] Direct conversation creation prevents duplicates.
 - [ ] Non-participant cannot read conversation.
 - [ ] Message send persists envelope.
@@ -26,6 +32,7 @@
 - [ ] Reaction add/remove persists and broadcasts.
 - [ ] GIF upload validates MIME, extension, and GIF87a/GIF89a header.
 - [ ] Private media endpoint rejects unauthorized user.
+- [ ] Local alpha media storage is acceptable for the test or S3-compatible storage is implemented and verified.
 - [ ] Voice media stores duration and plays through authenticated access.
 - [ ] Story feed excludes expired stories.
 - [ ] Story delete requires owner.
@@ -121,9 +128,13 @@
 
 - [ ] Backend deployed and health checked.
 - [ ] Environment variables documented.
+- [ ] Redis usage is either verified or documented as optional/config-ready for single-instance alpha.
+- [ ] S3/MinIO usage is either verified or documented as local-alpha fallback.
+- [ ] TURN is provisioned and verified on at least one restrictive network.
+- [ ] Android native WebRTC build verification remains passing.
+- [ ] iOS native WebRTC is verified on Mac/Xcode.
 - [ ] iOS internal tester link ready.
 - [ ] Android internal tester link/APK ready.
 - [ ] Tester instructions sent.
 - [ ] Known limitations sent.
 - [ ] 20 tester roster prepared.
-

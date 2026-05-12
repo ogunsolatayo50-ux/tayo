@@ -16,30 +16,37 @@ Included:
 - NestJS API with auth, chat, private media, stories, profile/frames, and call signaling foundation.
 - Prisma schema for PostgreSQL with E2EE-ready user/device/key/message/media/call data model.
 - Redis-ready configuration placeholder.
-- Health endpoint at `/v2/health`.
+- Health endpoint at `/v2/health` and database readiness endpoint at `/v2/health/ready`.
+- Backend alpha hardening for CORS, request IDs, basic security headers, request validation, and in-memory rate limits.
 - Native SwiftUI iOS app scaffold and feature wiring.
 - Native Kotlin + Jetpack Compose Android app scaffold and feature wiring.
 - Android Gradle wrapper and Windows build instructions.
 
 Verified:
 - Android debug build: `gradlew.bat assembleDebug` passed after Android build tooling was installed.
+- Android native WebRTC foundation source/build verification passed.
+- iOS native WebRTC foundation is committed and statically reviewed.
 
 Still required before 20-user tester links:
-- Real native WebRTC media implementation on iOS and Android.
 - iOS build verification on Mac/Xcode.
+- Prisma migrations created/reviewed and deployed to the alpha database.
 - Backend deployment and release smoke tests.
+- S3-compatible private media storage implementation or explicit local-alpha storage acceptance.
+- TURN provisioning and real-network call verification.
 - Internal iOS and Android distribution artifacts.
 - Full real-device QA checklist.
 
 ## Local Services
 
-Start local database services:
+Start local alpha services:
 
 ```bash
-docker compose -f tared/docker-compose.yml up -d postgres redis
+docker compose -f tared/docker-compose.yml up -d postgres redis minio
 ```
 
 Copy env values from `tared/.env.example` into the API runtime environment before running the API.
+
+The Docker Compose API service is available for deployment preparation, but it does not create migrations automatically. Create/review Prisma migrations before using it as a release-like backend.
 
 ## API Checks
 

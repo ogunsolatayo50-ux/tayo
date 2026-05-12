@@ -14,9 +14,13 @@ export interface TaredEnv {
   WEBRTC_TURN_URLS?: string;
   WEBRTC_TURN_USERNAME?: string;
   WEBRTC_TURN_CREDENTIAL?: string;
+  RATE_LIMIT_AUTH?: string;
+  RATE_LIMIT_MESSAGES?: string;
+  RATE_LIMIT_MEDIA?: string;
+  RATE_LIMIT_SIGNALING?: string;
 }
 
-const REQUIRED_ENV = ["DATABASE_URL", "SESSION_SECRET"] as const;
+const REQUIRED_ENV = ["NODE_ENV", "PORT", "DATABASE_URL", "SESSION_SECRET"] as const;
 
 export function validateEnv(config: Record<string, unknown>): TaredEnv {
   const missing = REQUIRED_ENV.filter((key) => typeof config[key] !== "string" || config[key] === "");
@@ -25,11 +29,16 @@ export function validateEnv(config: Record<string, unknown>): TaredEnv {
     throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
   }
 
-  const parsedPort = Number(config.PORT ?? 4000);
+  const parsedPort = Number(config.PORT);
 
   if (!Number.isInteger(parsedPort) || parsedPort <= 0) {
     throw new Error("PORT must be a positive integer");
   }
+
+  validateOptionalRateLimit(config.RATE_LIMIT_AUTH, "RATE_LIMIT_AUTH");
+  validateOptionalRateLimit(config.RATE_LIMIT_MESSAGES, "RATE_LIMIT_MESSAGES");
+  validateOptionalRateLimit(config.RATE_LIMIT_MEDIA, "RATE_LIMIT_MEDIA");
+  validateOptionalRateLimit(config.RATE_LIMIT_SIGNALING, "RATE_LIMIT_SIGNALING");
 
   return {
     NODE_ENV: parseNodeEnv(config.NODE_ENV),
@@ -46,7 +55,11 @@ export function validateEnv(config: Record<string, unknown>): TaredEnv {
     WEBRTC_STUN_URLS: optionalString(config.WEBRTC_STUN_URLS),
     WEBRTC_TURN_URLS: optionalString(config.WEBRTC_TURN_URLS),
     WEBRTC_TURN_USERNAME: optionalString(config.WEBRTC_TURN_USERNAME),
-    WEBRTC_TURN_CREDENTIAL: optionalString(config.WEBRTC_TURN_CREDENTIAL)
+    WEBRTC_TURN_CREDENTIAL: optionalString(config.WEBRTC_TURN_CREDENTIAL),
+    RATE_LIMIT_AUTH: optionalString(config.RATE_LIMIT_AUTH),
+    RATE_LIMIT_MESSAGES: optionalString(config.RATE_LIMIT_MESSAGES),
+    RATE_LIMIT_MEDIA: optionalString(config.RATE_LIMIT_MEDIA),
+    RATE_LIMIT_SIGNALING: optionalString(config.RATE_LIMIT_SIGNALING)
   };
 }
 
@@ -55,9 +68,19 @@ function parseNodeEnv(value: unknown): TaredEnv["NODE_ENV"] {
     return value;
   }
 
-  return "development";
+  throw new Error("NODE_ENV must be development, test, or production");
 }
 
 function optionalString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function validateOptionalRateLimit(value: unknown, key: string): void {
+  if (value === undefined || value === "") {
+    return;
+  }
+
+  if (typeof value !== "string" || !/^\d+\/(second|sec|minute|min)$/i.test(value)) {
+    throw new Error(`${key} must use a format like 20/minute or 5/second`);
+  }
 }

@@ -13,12 +13,12 @@ Tared Native Alpha is internal-only:
 Backend:
 - Node.js runtime for NestJS.
 - PostgreSQL.
-- Redis-ready configuration.
-- S3-compatible object storage.
+- Redis-ready configuration. Redis is optional in Phase 1 unless a Redis-backed adapter/rate limiter is added.
+- S3-compatible object storage configuration. Phase 1 media still uses local private storage unless an S3 adapter is implemented.
 - HTTPS endpoint.
 
 Local/dev:
-- Docker Compose for PostgreSQL, optional Redis, optional MinIO.
+- Docker Compose for PostgreSQL, Redis, MinIO, and an API service.
 
 ## Environment Variables
 
@@ -27,6 +27,8 @@ Backend:
 - `PORT`
 - `DATABASE_URL`
 - `SESSION_SECRET`
+
+Optional/config-ready:
 - `CORS_ALLOWED_ORIGINS`
 - `REDIS_URL`
 - `S3_ENDPOINT`
@@ -34,9 +36,6 @@ Backend:
 - `S3_BUCKET`
 - `S3_ACCESS_KEY_ID`
 - `S3_SECRET_ACCESS_KEY`
-- `MEDIA_MAX_VOICE_BYTES`
-- `MEDIA_MAX_GIF_BYTES`
-- `MEDIA_MAX_STORY_IMAGE_BYTES`
 - `WEBRTC_STUN_URLS`
 - `WEBRTC_TURN_URLS`
 - `WEBRTC_TURN_USERNAME`
@@ -49,32 +48,43 @@ Backend:
 ## Docker Compose Plan
 
 Local Docker Compose should provide:
+- `api`
 - `postgres`
-- `redis` or Redis-compatible placeholder.
-- `minio` or S3-compatible local storage.
-- backend service once scaffold exists.
+- `redis`
+- `minio`
 
 Volumes:
 - PostgreSQL data.
 - MinIO data.
+- API node modules.
+- Local alpha media storage.
 
 Health checks:
 - PostgreSQL readiness.
-- Backend `/v2/health`.
+- Redis readiness.
+- MinIO readiness.
+- Backend `/v2/health/ready`.
+
+Important:
+- The API service does not fake migration readiness. Create/review migrations before deployment, then run `npm run prisma:migrate:deploy` against the target database.
+- Until S3 storage is wired in code, MinIO is available for integration work but private media is stored by the API in local alpha storage.
 
 ## Backend Release Steps
 
 1. Provision PostgreSQL.
-2. Provision S3-compatible bucket.
-3. Configure Redis URL or documented disabled alpha mode.
-4. Set environment variables.
-5. Run Prisma migrations.
-6. Start backend.
-7. Verify `/v2/health`.
-8. Run critical API smoke tests.
-9. Verify media upload/access path.
-10. Verify Socket.IO connection from test clients.
-11. Verify call signaling events with authenticated users.
+2. Create and review the initial Prisma migration if it does not exist.
+3. Run `npm run prisma:migrate:deploy` against the alpha database.
+4. Provision S3-compatible bucket or explicitly accept local alpha media storage for a closed test.
+5. Configure Redis URL or documented disabled alpha mode.
+6. Set environment variables.
+7. Start backend.
+8. Verify `/v2/health`.
+9. Verify `/v2/health/ready` returns `ready` only with database access.
+10. Run critical API smoke tests.
+11. Verify media upload/access path.
+12. Verify Socket.IO connection from test clients.
+13. Verify call signaling events with authenticated users.
+14. Verify configured STUN/TURN values are returned in call setup and work on real networks.
 
 ## iOS Internal Distribution
 
@@ -110,6 +120,10 @@ Requirements:
 Current hardening status:
 - Android Gradle wrapper exists under `tared/apps/android`.
 - `gradlew.bat assembleDebug` has passed on the local Windows environment after Android build tooling was installed.
+- Android native WebRTC source/build verification has passed.
+- iOS native WebRTC source is committed, but Mac/Xcode build verification is still pending.
+- Backend Phase 1 deployment hardening includes CORS config, request IDs, basic security headers, global request validation, in-memory rate limiting, and database readiness checks.
+- Redis, S3/MinIO, and TURN remain configuration-ready only until code paths and real-network smoke tests prove them.
 - `local.properties` remains machine-specific and must not be committed.
 
 Smoke before invite:

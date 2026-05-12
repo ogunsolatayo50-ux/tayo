@@ -28,6 +28,8 @@ Mitigation:
 - Native WebRTC setup can consume significant time on both platforms.
 - Ringing while the app is killed/backgrounded may be limited without hardened push integration.
 - Late ICE candidates can arrive after call end.
+- Android native WebRTC has source/build verification, but real-device cross-platform QA is still required.
+- iOS native WebRTC has source/static verification only until a Mac/Xcode build and real-device run are completed.
 
 Mitigation:
 - Include STUN config.
@@ -41,6 +43,9 @@ Mitigation:
 - GIF validation can be bypassed if only MIME is checked.
 - Public media URL shortcuts can break privacy expectations.
 - Large uploads can harm alpha backend stability.
+- Phase 1 backend media still uses local private storage unless an S3-compatible adapter is added and verified.
+- Local media storage is not durable across ephemeral deployments and is not suitable for production claims.
+- API request body limits and upload limits must be exercised during release smoke tests.
 
 Mitigation:
 - Use compatible audio formats.
@@ -64,6 +69,10 @@ Mitigation:
 
 - iOS internal distribution setup can take calendar time.
 - Android signing/internal distribution can slow tester onboarding.
+- Backend deployment is blocked until Prisma migrations are created/reviewed and applied to the alpha database.
+- Docker Compose includes Redis and MinIO, but Redis/S3 behavior is not production-verified by configuration alone.
+- TURN credentials can be configured, but TURN is not provisioned or validated until real-network call tests pass.
+- Basic in-memory rate limiting is not a distributed rate-limit solution for multi-instance deployment.
 - Parallel agents can conflict if ownership is not respected.
 - Commands run from the wrong working directory can modify Babble code or unrelated local files.
 - Automatic commits can accidentally include out-of-scope files if agents stage broadly.
@@ -95,3 +104,8 @@ Included:
 - Rate limiting.
 - Health checks.
 - Clean module boundaries.
+
+Phase 1 hardening boundaries:
+- Basic security headers, request IDs, CORS config, and request validation are alpha hardening, not a production security audit.
+- Redis remains config-ready unless the backend is wired to a Redis Socket.IO adapter or Redis-backed rate limiter.
+- S3/MinIO remains config-ready unless the private media service stores and streams through that adapter.

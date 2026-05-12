@@ -1,4 +1,52 @@
 services:
+  api:
+    image: node:22-alpine
+    container_name: tared-api
+    working_dir: /app
+    command: >
+      sh -c "npm ci &&
+      npx prisma generate &&
+      npm run build &&
+      npm run start:prod"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://tared:tared_dev_password@postgres:5432/tared_alpha?schema=public
+      SESSION_SECRET: replace-with-a-long-random-alpha-secret
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: tared-alpha-media
+      S3_ACCESS_KEY_ID: tared_minio
+      S3_SECRET_ACCESS_KEY: tared_minio_password
+      WEBRTC_STUN_URLS: stun:stun.l.google.com:19302
+      WEBRTC_TURN_URLS: ""
+      WEBRTC_TURN_USERNAME: ""
+      WEBRTC_TURN_CREDENTIAL: ""
+      RATE_LIMIT_AUTH: 20/minute
+      RATE_LIMIT_MESSAGES: 120/minute
+      RATE_LIMIT_MEDIA: 30/minute
+      RATE_LIMIT_SIGNALING: 120/minute
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./apps/api:/app
+      - tared-api-node-modules:/app/node_modules
+      - tared-api-media:/app/.tared-media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/v2/health/ready >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
   postgres:
     image: postgres:16-alpine
     container_name: tared-postgres
@@ -29,6 +77,27 @@ services:
       timeout: 5s
       retries: 5
 
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: tared-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: tared_minio
+      MINIO_ROOT_PASSWORD: tared_minio_password
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - tared-minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
+  tared-api-node-modules:
+  tared-api-media:
   tared-postgres-data:
   tared-redis-data:
+  tared-minio-data:

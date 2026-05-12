@@ -1,10 +1,22 @@
+import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
+import { AlphaValidationPipe } from "./common/alpha-validation.pipe";
+import { applyHttpHardening, configureCors } from "./common/http-hardening";
+import { validateEnv } from "./config/env.validation";
 
 async function bootstrap(): Promise<void> {
+  const env = validateEnv(process.env);
+  const logger = new Logger("TaredBootstrap");
   const app = await NestFactory.create(AppModule);
+
+  configureCors(app, env);
+  applyHttpHardening(app, env);
+  app.useGlobalPipes(new AlphaValidationPipe());
   app.setGlobalPrefix("v2");
-  await app.listen(process.env.PORT ? Number(process.env.PORT) : 4000);
+
+  await app.listen(env.PORT);
+  logger.log(`Tared API listening on port ${env.PORT} in ${env.NODE_ENV} mode`);
 }
 
 void bootstrap();

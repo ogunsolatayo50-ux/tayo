@@ -13,7 +13,6 @@ import com.tared.alpha.data.TaredAuthResponse
 import com.tared.alpha.data.TaredCallSummary
 import com.tared.alpha.data.TaredConversation
 import com.tared.alpha.data.TaredFrameOption
-import com.tared.alpha.data.TaredIceCandidate
 import com.tared.alpha.data.TaredIceServer
 import com.tared.alpha.data.TaredMessage
 import com.tared.alpha.data.TaredRealtimeCallAcceptedPayload
@@ -25,6 +24,13 @@ import com.tared.alpha.data.TaredSessionStore
 import com.tared.alpha.data.TaredStory
 import com.tared.alpha.data.TaredUser
 import com.tared.alpha.realtime.TaredRealtimeClient
+import com.tared.alpha.webrtc.TaredNativeWebRtcAdapter
+import com.tared.alpha.webrtc.TaredWebRtcAdapter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.webrtc.SurfaceViewRenderer
 import java.util.UUID
 
 class TaredAppModel(context: Context) {
@@ -48,6 +54,10 @@ class TaredAppModel(context: Context) {
         private set
     var remoteCallMediaState by mutableStateOf(TaredRemoteCallMediaState())
         private set
+    var isLocalVideoAvailable by mutableStateOf(false)
+        private set
+    var isRemoteVideoAvailable by mutableStateOf(false)
+        private set
 
     val messagesByConversation = mutableStateMapOf<String, List<TaredMessage>>()
     val mediaDataById = mutableStateMapOf<String, ByteArray>()
@@ -55,8 +65,9 @@ class TaredAppModel(context: Context) {
     private val apiClient = TaredApiClient()
     private val sessionStore = TaredSessionStore(context.applicationContext)
     private val realtimeClient = TaredRealtimeClient(apiClient.realtimeUrl)
-    private val webRtcAdapter: TaredWebRtcAdapter = TaredPlaceholderWebRtcAdapter()
+    private val webRtcAdapter: TaredWebRtcAdapter = TaredNativeWebRtcAdapter(context.applicationContext)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val modelScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var currentDeviceId: String? = null
 
     val isAuthenticated: Boolean
@@ -102,8 +113,11 @@ class TaredAppModel(context: Context) {
             mediaDataById.clear()
             stories = emptyList()
             frames = emptyList()
+            webRtcAdapter.end()
             activeCall = null
             remoteCallMediaState = TaredRemoteCallMediaState()
+            isLocalVideoAvailable = false
+            isRemoteVideoAvailable = false
             realtimeStatus = "Disconnected"
         }
     }
@@ -362,6 +376,30 @@ class TaredAppModel(context: Context) {
         emitLocalMediaState(updated)
     }
 
+    fun bindLocalVideoRenderer(renderer: SurfaceViewRenderer) {
+        webRtcAdapter.bindLocalRenderer(renderer)
+    }
+
+    fun unbindLocalVideoRenderer(renderer: SurfaceViewRenderer) {
+        webRtcAdapter.unbindLocalRenderer(renderer)
+    }
+
+    fun bindRemoteVideoRenderer(renderer: SurfaceViewRenderer) {
+        webRtcAdapter.bindRemoteRenderer(renderer)
+    }
+
+    fun unbindRemoteVideoRenderer(renderer: SurfaceViewRenderer) {
+        webRtcAdapter.unbindRemoteRenderer(renderer)
+    }
+
+    fun reportCallPermissionDenied(mediaMode: String) {
+        errorMessage = if (mediaMode == "video") {
+            "Microphone and camera permissions are required for video calls."
+        } else {
+            "Microphone permission is required for audio calls."
+        }
+    }
+
     fun typingStarted(conversationId: String) {
         realtimeClient.typingStarted(conversationId)
     }
@@ -384,6 +422,35 @@ class TaredAppModel(context: Context) {
     }
 
     private fun bindRealtime() {
+        webRtcAdapter.onLocalIceCandidate = { candidate ->
+            mainHandler.post {
+                activeCall?.let { session ->
+                    realtimeClient.sendIceCandidate(session.call.id, session.remoteUserId, candidate)
+                }
+            }
+        }
+        webRtcAdapter.onConnectionStateChanged = { state ->
+            mainHandler.post {
+                if (activeCall?.phase == TaredCallPhase.Active || activeCall?.phase == TaredCallPhase.Connecting) {
+                    activeCall = activeCall?.copy(statusText = "WebRTC $state")
+                }
+            }
+        }
+        webRtcAdapter.onLocalVideoChanged = { isAvailable ->
+            mainHandler.post {
+                isLocalVideoAvailable = isAvailable
+            }
+        }
+        webRtcAdapter.onRemoteVideoChanged = { isAvailable ->
+            mainHandler.post {
+                isRemoteVideoAvailable = isAvailable
+            }
+        }
+        webRtcAdapter.onError = { message ->
+            mainHandler.post {
+                errorMessage = message
+            }
+        }
         realtimeClient.onMessageCreated = { payload ->
             mainHandler.post {
                 appendMessage(payload.message)
@@ -407,7 +474,9 @@ class TaredAppModel(context: Context) {
         }
         realtimeClient.onCallAccepted = { payload ->
             mainHandler.post {
-                handleCallAccepted(payload)
+                modelScope.launch {
+                    handleCallAccepted(payload)
+                }
             }
         }
         realtimeClient.onCallRejected = { payload ->
@@ -422,12 +491,16 @@ class TaredAppModel(context: Context) {
         }
         realtimeClient.onCallOffer = { payload ->
             mainHandler.post {
-                handleCallOffer(payload)
+                modelScope.launch {
+                    handleCallOffer(payload)
+                }
             }
         }
         realtimeClient.onCallAnswer = { payload ->
             mainHandler.post {
-                handleCallAnswer(payload)
+                modelScope.launch {
+                    handleCallAnswer(payload)
+                }
             }
         }
         realtimeClient.onCallIceCandidate = { payload ->
@@ -446,6 +519,7 @@ class TaredAppModel(context: Context) {
         }
         realtimeClient.onCallError = { message ->
             mainHandler.post {
+                webRtcAdapter.end()
                 activeCall = activeCall?.copy(
                     phase = TaredCallPhase.Error,
                     statusText = "Call signaling error",
@@ -473,22 +547,6 @@ class TaredAppModel(context: Context) {
         )
     }
 
-    private fun handleCallAccepted(payload: TaredRealtimeCallAcceptedPayload) {
-        val session = activeCall ?: return
-        if (session.call.id != payload.callId) return
-
-        activeCall = session.copy(phase = TaredCallPhase.Connecting, statusText = "Connecting")
-        runCatching {
-            val offer = webRtcAdapter.createOffer()
-            realtimeClient.sendCallOffer(session.call.id, session.remoteUserId, offer)
-        }.onFailure { error ->
-            activeCall = session.copy(
-                phase = TaredCallPhase.Error,
-                statusText = error.localizedMessage ?: "Could not create call offer",
-            )
-        }
-    }
-
     private fun handleCallRejected(payload: TaredRealtimeCallRejectedPayload) {
         val session = activeCall ?: return
         if (session.call.id != payload.callId) return
@@ -511,16 +569,32 @@ class TaredAppModel(context: Context) {
         )
     }
 
-    private fun handleCallOffer(payload: TaredRealtimeCallDescriptionPayload) {
+    private suspend fun handleCallAccepted(payload: TaredRealtimeCallAcceptedPayload) {
         val session = activeCall ?: return
         if (session.call.id != payload.callId) return
 
-        runCatching {
+        activeCall = session.copy(phase = TaredCallPhase.Connecting, statusText = "Connecting")
+        try {
+            val offer = webRtcAdapter.createOffer()
+            realtimeClient.sendCallOffer(session.call.id, session.remoteUserId, offer)
+        } catch (error: Throwable) {
+            activeCall = session.copy(
+                phase = TaredCallPhase.Error,
+                statusText = error.localizedMessage ?: "Could not create call offer",
+            )
+        }
+    }
+
+    private suspend fun handleCallOffer(payload: TaredRealtimeCallDescriptionPayload) {
+        val session = activeCall ?: return
+        if (session.call.id != payload.callId) return
+
+        try {
             webRtcAdapter.receiveRemoteDescription(TaredSessionDescription(payload.type, payload.sdp))
             val answer = webRtcAdapter.createAnswer()
             realtimeClient.sendCallAnswer(session.call.id, session.remoteUserId, answer)
             activeCall = session.copy(phase = TaredCallPhase.Active, statusText = "Active")
-        }.onFailure { error ->
+        } catch (error: Throwable) {
             activeCall = session.copy(
                 phase = TaredCallPhase.Error,
                 statusText = error.localizedMessage ?: "Could not answer call",
@@ -528,14 +602,14 @@ class TaredAppModel(context: Context) {
         }
     }
 
-    private fun handleCallAnswer(payload: TaredRealtimeCallDescriptionPayload) {
+    private suspend fun handleCallAnswer(payload: TaredRealtimeCallDescriptionPayload) {
         val session = activeCall ?: return
         if (session.call.id != payload.callId) return
 
-        runCatching {
+        try {
             webRtcAdapter.receiveRemoteDescription(TaredSessionDescription(payload.type, payload.sdp))
             activeCall = session.copy(phase = TaredCallPhase.Active, statusText = "Active")
-        }.onFailure { error ->
+        } catch (error: Throwable) {
             activeCall = session.copy(
                 phase = TaredCallPhase.Error,
                 statusText = error.localizedMessage ?: "Could not connect call",
@@ -649,40 +723,3 @@ data class TaredRemoteCallMediaState(
     val audioMuted: Boolean = false,
     val cameraEnabled: Boolean = true,
 )
-
-interface TaredWebRtcAdapter {
-    fun prepare(mediaMode: String, iceServers: List<TaredIceServer>)
-    fun createOffer(): TaredSessionDescription
-    fun createAnswer(): TaredSessionDescription
-    fun receiveRemoteDescription(description: TaredSessionDescription)
-    fun addIceCandidate(candidate: TaredIceCandidate)
-    fun setAudioMuted(muted: Boolean)
-    fun setCameraEnabled(enabled: Boolean)
-    fun end()
-}
-
-private class TaredPlaceholderWebRtcAdapter : TaredWebRtcAdapter {
-    private var mediaMode: String = "audio"
-
-    override fun prepare(mediaMode: String, iceServers: List<TaredIceServer>) {
-        this.mediaMode = mediaMode
-    }
-
-    override fun createOffer(): TaredSessionDescription =
-        TaredSessionDescription(
-            type = "offer",
-            sdp = "v=0\r\ns=- Tared Android alpha placeholder $mediaMode offer\r\n",
-        )
-
-    override fun createAnswer(): TaredSessionDescription =
-        TaredSessionDescription(
-            type = "answer",
-            sdp = "v=0\r\ns=- Tared Android alpha placeholder $mediaMode answer\r\n",
-        )
-
-    override fun receiveRemoteDescription(description: TaredSessionDescription) = Unit
-    override fun addIceCandidate(candidate: TaredIceCandidate) = Unit
-    override fun setAudioMuted(muted: Boolean) = Unit
-    override fun setCameraEnabled(enabled: Boolean) = Unit
-    override fun end() = Unit
-}

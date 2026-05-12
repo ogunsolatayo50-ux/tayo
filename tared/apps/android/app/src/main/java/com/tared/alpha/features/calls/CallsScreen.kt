@@ -1,5 +1,9 @@
 package com.tared.alpha.features.calls
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,16 +20,24 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.tared.alpha.data.TaredConversation
 import com.tared.alpha.design.TaredColors
 import com.tared.alpha.design.TaredGlassCard
@@ -38,6 +50,7 @@ import com.tared.alpha.state.TaredCallPhase
 import com.tared.alpha.state.TaredCallSession
 import com.tared.alpha.state.TaredRemoteCallMediaState
 import kotlinx.coroutines.launch
+import org.webrtc.SurfaceViewRenderer
 
 @Composable
 fun CallsScreen(
@@ -45,6 +58,39 @@ fun CallsScreen(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingPermissionMediaMode by remember { mutableStateOf("audio") }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        val mediaMode = pendingPermissionMediaMode
+        val requiredPermissions = callPermissionsFor(mediaMode)
+        val allGranted = requiredPermissions.all { permission ->
+            results[permission] == true ||
+                ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        }
+        val action = pendingPermissionAction
+        pendingPermissionAction = null
+        if (allGranted && action != null) {
+            action()
+        } else {
+            appModel.reportCallPermissionDenied(mediaMode)
+        }
+    }
+
+    fun runWithCallPermissions(mediaMode: String, action: () -> Unit) {
+        val missingPermissions = callPermissionsFor(mediaMode).filter { permission ->
+            ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missingPermissions.isEmpty()) {
+            action()
+            return
+        }
+        pendingPermissionMediaMode = mediaMode
+        pendingPermissionAction = action
+        permissionLauncher.launch(missingPermissions.toTypedArray())
+    }
 
     LaunchedEffect(Unit) {
         appModel.refreshConversations()
@@ -64,9 +110,17 @@ fun CallsScreen(
                 ActiveCallCard(
                     session = session,
                     remoteMediaState = appModel.remoteCallMediaState,
+                    isLocalVideoAvailable = appModel.isLocalVideoAvailable,
+                    isRemoteVideoAvailable = appModel.isRemoteVideoAvailable,
+                    onBindLocalRenderer = appModel::bindLocalVideoRenderer,
+                    onUnbindLocalRenderer = appModel::unbindLocalVideoRenderer,
+                    onBindRemoteRenderer = appModel::bindRemoteVideoRenderer,
+                    onUnbindRemoteRenderer = appModel::unbindRemoteVideoRenderer,
                     onAccept = {
-                        scope.launch {
-                            appModel.acceptIncomingCall()
+                        runWithCallPermissions(session.call.mediaMode) {
+                            scope.launch {
+                                appModel.acceptIncomingCall()
+                            }
                         }
                     },
                     onReject = appModel::rejectIncomingCall,
@@ -98,8 +152,10 @@ fun CallsScreen(
                         conversation = conversation,
                         currentUserId = appModel.currentUser?.id,
                         onStart = { mediaMode ->
-                            scope.launch {
-                                appModel.startCall(conversation, mediaMode)
+                            runWithCallPermissions(mediaMode) {
+                                scope.launch {
+                                    appModel.startCall(conversation, mediaMode)
+                                }
                             }
                         },
                     )
@@ -114,7 +170,7 @@ fun CallsScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "The Android alpha routes ring, accept, reject, end, offer, answer, ICE, and media-state events through authenticated realtime. Native WebRTC is isolated behind an adapter so the real dependency can replace the placeholder cleanly.",
+                    text = "The Android alpha routes ring, accept, reject, end, offer, answer, ICE, and media-state events through authenticated realtime with native WebRTC isolated behind the call adapter.",
                     color = TaredColors.TextSecondary,
                     fontSize = 14.sp,
                 )
@@ -127,6 +183,12 @@ fun CallsScreen(
 private fun ActiveCallCard(
     session: TaredCallSession,
     remoteMediaState: TaredRemoteCallMediaState,
+    isLocalVideoAvailable: Boolean,
+    isRemoteVideoAvailable: Boolean,
+    onBindLocalRenderer: (SurfaceViewRenderer) -> Unit,
+    onUnbindLocalRenderer: (SurfaceViewRenderer) -> Unit,
+    onBindRemoteRenderer: (SurfaceViewRenderer) -> Unit,
+    onUnbindRemoteRenderer: (SurfaceViewRenderer) -> Unit,
     onAccept: () -> Unit,
     onReject: () -> Unit,
     onEnd: () -> Unit,
@@ -160,7 +222,16 @@ private fun ActiveCallCard(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            CallMediaStage(session, remoteMediaState)
+            CallMediaStage(
+                session = session,
+                remoteMediaState = remoteMediaState,
+                isLocalVideoAvailable = isLocalVideoAvailable,
+                isRemoteVideoAvailable = isRemoteVideoAvailable,
+                onBindLocalRenderer = onBindLocalRenderer,
+                onUnbindLocalRenderer = onUnbindLocalRenderer,
+                onBindRemoteRenderer = onBindRemoteRenderer,
+                onUnbindRemoteRenderer = onUnbindRemoteRenderer,
+            )
 
             when (session.phase) {
                 TaredCallPhase.IncomingRinging -> Row(horizontalArrangement = Arrangement.spacedBy(TaredSpacing.Small)) {
@@ -196,6 +267,12 @@ private fun ActiveCallCard(
 private fun CallMediaStage(
     session: TaredCallSession,
     remoteMediaState: TaredRemoteCallMediaState,
+    isLocalVideoAvailable: Boolean,
+    isRemoteVideoAvailable: Boolean,
+    onBindLocalRenderer: (SurfaceViewRenderer) -> Unit,
+    onUnbindLocalRenderer: (SurfaceViewRenderer) -> Unit,
+    onBindRemoteRenderer: (SurfaceViewRenderer) -> Unit,
+    onUnbindRemoteRenderer: (SurfaceViewRenderer) -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -204,44 +281,92 @@ private fun CallMediaStage(
             .clip(RoundedCornerShape(TaredRadius.Card))
             .background(TaredColors.BackgroundPrimary.copy(alpha = 0.74f)),
     ) {
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(TaredSpacing.Small),
-        ) {
-            Text(
-                text = if (session.call.mediaMode == "video") "Remote video" else "Remote audio",
-                color = TaredColors.TextPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold,
+        if (session.call.mediaMode == "video" && isRemoteVideoAvailable) {
+            WebRtcVideoSurface(
+                onBind = onBindRemoteRenderer,
+                onUnbind = onUnbindRemoteRenderer,
+                modifier = Modifier.matchParentSize(),
             )
-            Text(
-                text = if (remoteMediaState.audioMuted) "Remote muted" else "Remote media placeholder",
-                color = TaredColors.TextSecondary,
-                fontSize = 14.sp,
-            )
+        } else {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(TaredSpacing.Small),
+            ) {
+                Text(
+                    text = if (session.call.mediaMode == "video") "Remote video" else "Remote audio",
+                    color = TaredColors.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = if (remoteMediaState.audioMuted) "Remote muted" else "Remote media waiting",
+                    color = TaredColors.TextSecondary,
+                    fontSize = 14.sp,
+                )
+            }
         }
 
-        Column(
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(TaredSpacing.Medium)
                 .size(width = 112.dp, height = 148.dp)
                 .clip(RoundedCornerShape(TaredRadius.Control))
                 .background(TaredColors.SurfaceRaised),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = if (session.isCameraEnabled) "Local" else "Camera off",
-                color = TaredColors.TextPrimary,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = if (session.isMuted) "Muted" else "Mic on",
-                color = TaredColors.TextMuted,
-                fontSize = 12.sp,
-            )
+            if (session.call.mediaMode == "video" && session.isCameraEnabled && isLocalVideoAvailable) {
+                WebRtcVideoSurface(
+                    onBind = onBindLocalRenderer,
+                    onUnbind = onUnbindLocalRenderer,
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = if (session.isCameraEnabled) "Local" else "Camera off",
+                        color = TaredColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (session.isMuted) "Muted" else "Mic on",
+                        color = TaredColors.TextMuted,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebRtcVideoSurface(
+    onBind: (SurfaceViewRenderer) -> Unit,
+    onUnbind: (SurfaceViewRenderer) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var renderer by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            SurfaceViewRenderer(context).also {
+                renderer = it
+                onBind(it)
+            }
+        },
+        update = {
+            onBind(it)
+        },
+    )
+
+    DisposableEffect(renderer) {
+        onDispose {
+            renderer?.let(onUnbind)
         }
     }
 }
@@ -277,6 +402,13 @@ private fun CallTargetRow(
         CallButton("Video", TaredColors.AccentBlue, { onStart("video") })
     }
 }
+
+private fun callPermissionsFor(mediaMode: String): List<String> =
+    if (mediaMode == "video") {
+        listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+    } else {
+        listOf(Manifest.permission.RECORD_AUDIO)
+    }
 
 @Composable
 private fun CallButton(

@@ -37,10 +37,11 @@ const DEFAULT_RATE_LIMITS = {
   signaling: "120/minute"
 } as const;
 
+const LOCAL_DEV_CORS_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"] as const;
 const rateBuckets = new Map<string, RateBucket>();
 
 export function configureCors(app: INestApplication, env: TaredEnv): void {
-  const allowedOrigins = parseCsv(env.CORS_ALLOWED_ORIGINS);
+  const allowedOrigins = resolveAllowedCorsOrigins(env);
 
   app.enableCors({
     origin(origin, callback) {
@@ -75,6 +76,11 @@ export function applyHttpHardening(app: INestApplication, env: TaredEnv): void {
     response.setHeader("Referrer-Policy", "no-referrer");
     response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     response.setHeader("Cross-Origin-Resource-Policy", "same-site");
+    response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
+
+    if (env.NODE_ENV === "production") {
+      response.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+    }
 
     if (request.method === "OPTIONS") {
       next();
@@ -182,4 +188,18 @@ function parseCsv(value: string | undefined): string[] {
     ?.split(",")
     .map((item) => item.trim())
     .filter(Boolean) ?? [];
+}
+
+function resolveAllowedCorsOrigins(env: TaredEnv): string[] {
+  const configured = parseCsv(env.CORS_ALLOWED_ORIGINS);
+
+  if (env.NODE_ENV === "production" && configured.includes("*")) {
+    throw new Error("Wildcard CORS is not allowed in production");
+  }
+
+  if (configured.length > 0) {
+    return configured;
+  }
+
+  return env.NODE_ENV === "production" ? [] : [...LOCAL_DEV_CORS_ORIGINS];
 }

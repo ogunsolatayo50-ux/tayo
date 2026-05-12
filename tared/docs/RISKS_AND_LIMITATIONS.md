@@ -107,6 +107,7 @@ Included:
 
 Phase 1 hardening boundaries:
 - Basic security headers, request IDs, CORS config, and request validation are alpha hardening, not a production security audit.
+- Production wildcard CORS is blocked, but deployed origins still need to be reviewed before tester links are sent.
 - The bounded JSON body parser is an alpha guardrail, not a replacement for streaming/direct-to-object-storage upload architecture.
 - Redis remains config-ready unless the backend is wired to a Redis Socket.IO adapter or Redis-backed rate limiter.
 - S3/MinIO remains config-ready unless the private media service stores and streams through that adapter.

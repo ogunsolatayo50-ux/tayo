@@ -21,6 +21,7 @@
 - [ ] Rate limiting applies to auth endpoints.
 - [ ] Basic alpha rate limiting applies to message/media/call signaling paths.
 - [ ] CORS and security headers are configured.
+- [ ] Production CORS rejects wildcard origins.
 - [ ] `DATABASE_URL`, `SESSION_SECRET`, `PORT`, and `NODE_ENV` are required in deployed runtime.
 - [ ] Prisma migrations exist, are reviewed, and deploy cleanly against alpha PostgreSQL.
 - [ ] Direct conversation creation prevents duplicates.

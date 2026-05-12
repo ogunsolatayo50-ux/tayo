@@ -29,7 +29,7 @@ Backend:
 - `SESSION_SECRET`
 
 Optional/config-ready:
-- `CORS_ALLOWED_ORIGINS`
+- `CORS_ALLOWED_ORIGINS` comma-separated browser origins. Wildcard CORS is blocked in production.
 - `REDIS_URL`
 - `S3_ENDPOINT`
 - `S3_REGION`
@@ -123,7 +123,7 @@ Current hardening status:
 - `gradlew.bat assembleDebug` has passed on the local Windows environment after Android build tooling was installed.
 - Android native WebRTC source/build verification has passed.
 - iOS native WebRTC source is committed, but Mac/Xcode build verification is still pending.
-- Backend Phase 1 deployment hardening includes CORS config, request IDs, basic security headers, bounded JSON body parsing, global request validation, in-memory rate limiting, database readiness checks, and a committed initial Prisma migration that was smoke-tested locally.
+- Backend Phase 1 deployment hardening includes local-dev-friendly CORS config with production wildcard blocking, request IDs, basic security headers, bounded JSON body parsing, global request validation, in-memory rate limiting, database readiness checks, and a committed initial Prisma migration that was smoke-tested locally.
 - Redis, S3/MinIO, and TURN remain configuration-ready only until code paths and real-network smoke tests prove them.
 - `local.properties` remains machine-specific and must not be committed.
 

@@ -45,7 +45,7 @@ Mitigation:
 - Large uploads can harm alpha backend stability.
 - Phase 1 backend media still uses local private storage unless an S3-compatible adapter is added and verified.
 - Local media storage is not durable across ephemeral deployments and is not suitable for production claims.
-- API request body limits and upload limits must be exercised during release smoke tests.
+- API request body limits and upload limits must be exercised during release smoke tests, especially because alpha media uploads use base64 JSON.
 
 Mitigation:
 - Use compatible audio formats.
@@ -107,5 +107,6 @@ Included:
 
 Phase 1 hardening boundaries:
 - Basic security headers, request IDs, CORS config, and request validation are alpha hardening, not a production security audit.
+- The bounded JSON body parser is an alpha guardrail, not a replacement for streaming/direct-to-object-storage upload architecture.
 - Redis remains config-ready unless the backend is wired to a Redis Socket.IO adapter or Redis-backed rate limiter.
 - S3/MinIO remains config-ready unless the private media service stores and streams through that adapter.

@@ -13,6 +13,7 @@
 - [ ] `GET /v2/health/ready` returns ready only when database access works.
 - [ ] Startup logs include service/port context without secrets.
 - [ ] Requests include `X-Request-Id`.
+- [ ] JSON request body parsing rejects bodies above the alpha limit.
 - [ ] Signup creates user, session, and device.
 - [ ] Login creates/updates session and device.
 - [ ] Logout revokes session.

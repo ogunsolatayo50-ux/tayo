@@ -17,7 +17,7 @@ Included:
 - Prisma schema for PostgreSQL with E2EE-ready user/device/key/message/media/call data model.
 - Redis-ready configuration placeholder.
 - Health endpoint at `/v2/health` and database readiness endpoint at `/v2/health/ready`.
-- Backend alpha hardening for CORS, request IDs, basic security headers, request validation, and in-memory rate limits.
+- Backend alpha hardening for CORS, request IDs, basic security headers, bounded JSON body parsing, request validation, and in-memory rate limits.
 - Native SwiftUI iOS app scaffold and feature wiring.
 - Native Kotlin + Jetpack Compose Android app scaffold and feature wiring.
 - Android Gradle wrapper and Windows build instructions.

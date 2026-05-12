@@ -26,10 +26,11 @@ Verified:
 - Android debug build: `gradlew.bat assembleDebug` passed after Android build tooling was installed.
 - Android native WebRTC foundation source/build verification passed.
 - iOS native WebRTC foundation is committed and statically reviewed.
+- Initial Prisma migration is created and smoke-tested against local Docker Postgres.
 
 Still required before 20-user tester links:
 - iOS build verification on Mac/Xcode.
-- Prisma migrations created/reviewed and deployed to the alpha database.
+- Committed Prisma migration reviewed and deployed to the alpha database.
 - Backend deployment and release smoke tests.
 - S3-compatible private media storage implementation or explicit local-alpha storage acceptance.
 - TURN provisioning and real-network call verification.
@@ -46,7 +47,7 @@ docker compose -f tared/docker-compose.yml up -d postgres redis minio
 
 Copy env values from `tared/.env.example` into the API runtime environment before running the API.
 
-The Docker Compose API service is available for deployment preparation, but it does not create migrations automatically. Create/review Prisma migrations before using it as a release-like backend.
+The Docker Compose API service is available for deployment preparation, but it does not create migrations automatically. Review committed Prisma migrations and run `npm run prisma:migrate:deploy` before using it as a release-like backend.
 
 ## API Checks
 

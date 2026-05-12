@@ -66,13 +66,14 @@ Health checks:
 - Backend `/v2/health/ready`.
 
 Important:
-- The API service does not fake migration readiness. Create/review migrations before deployment, then run `npm run prisma:migrate:deploy` against the target database.
+- The API service does not fake migration readiness. Review committed migrations before deployment, then run `npm run prisma:migrate:deploy` against the target database.
 - Until S3 storage is wired in code, MinIO is available for integration work but private media is stored by the API in local alpha storage.
+- The initial migration was smoke-tested against local Docker Postgres with `prisma migrate dev`, `prisma migrate status`, and `prisma migrate deploy`.
 
 ## Backend Release Steps
 
 1. Provision PostgreSQL.
-2. Create and review the initial Prisma migration if it does not exist.
+2. Review the committed initial Prisma migration.
 3. Run `npm run prisma:migrate:deploy` against the alpha database.
 4. Provision S3-compatible bucket or explicitly accept local alpha media storage for a closed test.
 5. Configure Redis URL or documented disabled alpha mode.

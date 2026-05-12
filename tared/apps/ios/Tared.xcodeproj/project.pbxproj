@@ -26,6 +26,9 @@
 		100000000000000000000017 /* TaredAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000018 /* TaredAPIClient.swift */; };
 		100000000000000000000018 /* TaredSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000019 /* TaredSessionStore.swift */; };
 		100000000000000000000019 /* TaredRealtimeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000020 /* TaredRealtimeClient.swift */; };
+		100000000000000000000020 /* TaredWebRTCAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000021 /* TaredWebRTCAdapter.swift */; };
+		100000000000000000000021 /* TaredWebRTCVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000022 /* TaredWebRTCVideoView.swift */; };
+		100000000000000000000022 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000002 /* WebRTC */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -49,6 +52,8 @@
 		200000000000000000000018 /* TaredAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredAPIClient.swift; sourceTree = "<group>"; };
 		200000000000000000000019 /* TaredSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredSessionStore.swift; sourceTree = "<group>"; };
 		200000000000000000000020 /* TaredRealtimeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredRealtimeClient.swift; sourceTree = "<group>"; };
+		200000000000000000000021 /* TaredWebRTCAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredWebRTCAdapter.swift; sourceTree = "<group>"; };
+		200000000000000000000022 /* TaredWebRTCVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaredWebRTCVideoView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +61,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				100000000000000000000022 /* WebRTC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -87,6 +93,7 @@
 				400000000000000000000013 /* Networking */,
 				400000000000000000000014 /* Session */,
 				400000000000000000000015 /* Realtime */,
+				400000000000000000000016 /* WebRTC */,
 				400000000000000000000007 /* Features */,
 				200000000000000000000014 /* Assets.xcassets */,
 			);
@@ -200,6 +207,15 @@
 			path = Realtime;
 			sourceTree = "<group>";
 		};
+		400000000000000000000016 /* WebRTC */ = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000021 /* TaredWebRTCAdapter.swift */,
+				200000000000000000000022 /* TaredWebRTCVideoView.swift */,
+			);
+			path = WebRTC;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -216,6 +232,9 @@
 			dependencies = (
 			);
 			name = Tared;
+			packageProductDependencies = (
+				A00000000000000000000002 /* WebRTC */,
+			);
 			productName = Tared;
 			productReference = 200000000000000000000015 /* Tared.app */;
 			productType = "com.apple.product-type.application";
@@ -246,6 +265,9 @@
 			mainGroup = 400000000000000000000001;
 			productRefGroup = 400000000000000000000002 /* Products */;
 			projectDirPath = "";
+			packageReferences = (
+				A00000000000000000000001 /* XCRemoteSwiftPackageReference "WebRTC" */,
+			);
 			projectRoot = "";
 			targets = (
 				500000000000000000000001 /* Tared */,
@@ -287,10 +309,31 @@
 				100000000000000000000017 /* TaredAPIClient.swift in Sources */,
 				100000000000000000000018 /* TaredSessionStore.swift in Sources */,
 				100000000000000000000019 /* TaredRealtimeClient.swift in Sources */,
+				100000000000000000000020 /* TaredWebRTCAdapter.swift in Sources */,
+				100000000000000000000021 /* TaredWebRTCVideoView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A00000000000000000000001 /* XCRemoteSwiftPackageReference "WebRTC" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stasel/WebRTC";
+			requirement = {
+				branch = master;
+				kind = branch;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A00000000000000000000002 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A00000000000000000000001 /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		800000000000000000000001 /* Debug */ = {
@@ -338,8 +381,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Tared;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Tared uses the camera for future private video calls.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Tared uses the microphone for future private voice messages and calls.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Tared uses the camera for private video calls.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Tared uses the microphone for private voice messages and calls.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -361,8 +404,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Tared;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Tared uses the camera for future private video calls.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Tared uses the microphone for future private voice messages and calls.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Tared uses the camera for private video calls.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Tared uses the microphone for private voice messages and calls.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

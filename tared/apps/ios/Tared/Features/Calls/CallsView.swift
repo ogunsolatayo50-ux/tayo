@@ -1,4 +1,6 @@
+import AVFoundation
 import SwiftUI
+import WebRTC
 
 struct CallsView: View {
     @EnvironmentObject private var appModel: TaredAppModel
@@ -13,9 +15,17 @@ struct CallsView: View {
                         ActiveCallCard(
                             session: call,
                             remoteMediaState: appModel.remoteCallMediaState,
+                            isLocalVideoAvailable: appModel.isLocalVideoAvailable,
+                            isRemoteVideoAvailable: appModel.isRemoteVideoAvailable,
+                            onBindLocalRenderer: appModel.bindLocalVideoRenderer,
+                            onUnbindLocalRenderer: appModel.unbindLocalVideoRenderer,
+                            onBindRemoteRenderer: appModel.bindRemoteVideoRenderer,
+                            onUnbindRemoteRenderer: appModel.unbindRemoteVideoRenderer,
                             onAccept: {
-                                Task {
-                                    await appModel.acceptIncomingCall()
+                                runWithCallPermissions(mediaMode: call.call.mediaMode) {
+                                    Task {
+                                        await appModel.acceptIncomingCall()
+                                    }
                                 }
                             },
                             onReject: {
@@ -54,7 +64,7 @@ struct CallsView: View {
                     .foregroundStyle(TaredTheme.Colors.accentPrimary)
                 Text("1:1 Calls")
                     .font(TaredTheme.Typography.sectionTitle)
-                Text("Authenticated WebRTC signaling with iOS native adapter boundaries ready for the real framework.")
+                Text("Authenticated signaling with native iOS WebRTC audio/video media.")
                     .font(TaredTheme.Typography.body)
                     .foregroundStyle(TaredTheme.Colors.textSecondary)
                     .multilineTextAlignment(.center)
@@ -77,8 +87,10 @@ struct CallsView: View {
 
                 ForEach(appModel.conversations) { conversation in
                     CallTargetRow(conversation: conversation, currentUserId: appModel.currentUser?.id) { mediaMode in
-                        Task {
-                            await appModel.startCall(conversation: conversation, mediaMode: mediaMode)
+                        runWithCallPermissions(mediaMode: mediaMode) {
+                            Task {
+                                await appModel.startCall(conversation: conversation, mediaMode: mediaMode)
+                            }
                         }
                     }
                 }
@@ -92,11 +104,24 @@ struct CallsView: View {
             VStack(alignment: .leading, spacing: TaredTheme.Spacing.sm) {
                 Text("WebRTC foundation")
                     .font(TaredTheme.Typography.sectionTitle)
-                Text("This Windows environment cannot install or verify native iOS WebRTC. The app uses a placeholder adapter behind a protocol, keeps STUN/TURN iceServers from the backend, and routes offer, answer, ICE, and media-state events through authenticated realtime.")
+                Text("Native WebRTC is isolated behind the Tared call adapter, keeps STUN/TURN iceServers from the backend, and routes offer, answer, ICE, and media-state events through authenticated realtime.")
                     .font(TaredTheme.Typography.body)
                     .foregroundStyle(TaredTheme.Colors.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func runWithCallPermissions(mediaMode: TaredCallMediaMode, action: @escaping () -> Void) {
+        Task {
+            let isAllowed = await TaredCallPermissionGate.requestAccess(for: mediaMode)
+            await MainActor.run {
+                if isAllowed {
+                    action()
+                } else {
+                    appModel.reportCallPermissionDenied(mediaMode)
+                }
+            }
         }
     }
 }
@@ -104,6 +129,12 @@ struct CallsView: View {
 private struct ActiveCallCard: View {
     let session: TaredCallSession
     let remoteMediaState: TaredRemoteCallMediaState
+    let isLocalVideoAvailable: Bool
+    let isRemoteVideoAvailable: Bool
+    let onBindLocalRenderer: (RTCVideoRenderer) -> Void
+    let onUnbindLocalRenderer: (RTCVideoRenderer) -> Void
+    let onBindRemoteRenderer: (RTCVideoRenderer) -> Void
+    let onUnbindRemoteRenderer: (RTCVideoRenderer) -> Void
     let onAccept: () -> Void
     let onReject: () -> Void
     let onEnd: () -> Void
@@ -157,13 +188,22 @@ private struct ActiveCallCard: View {
                 .fill(TaredTheme.Colors.backgroundPrimary.opacity(0.72))
                 .frame(height: 280)
                 .overlay {
-                    VStack(spacing: TaredTheme.Spacing.sm) {
-                        Image(systemName: session.call.mediaMode == .video ? "person.crop.rectangle" : "waveform")
-                            .font(.system(size: 48))
-                            .foregroundStyle(TaredTheme.Colors.accentPrimary)
-                        Text(remoteMediaState.audioMuted ? "Remote muted" : "Remote media placeholder")
-                            .font(TaredTheme.Typography.body)
-                            .foregroundStyle(TaredTheme.Colors.textSecondary)
+                    if session.call.mediaMode == .video && isRemoteVideoAvailable {
+                        TaredWebRTCVideoView(
+                            mirror: false,
+                            onBind: onBindRemoteRenderer,
+                            onUnbind: onUnbindRemoteRenderer
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: TaredTheme.Radius.card, style: .continuous))
+                    } else {
+                        VStack(spacing: TaredTheme.Spacing.sm) {
+                            Image(systemName: session.call.mediaMode == .video ? "person.crop.rectangle" : "waveform")
+                                .font(.system(size: 48))
+                                .foregroundStyle(TaredTheme.Colors.accentPrimary)
+                            Text(remoteMediaState.audioMuted ? "Remote muted" : "Remote media waiting")
+                                .font(TaredTheme.Typography.body)
+                                .foregroundStyle(TaredTheme.Colors.textSecondary)
+                        }
                     }
                 }
 
@@ -171,13 +211,22 @@ private struct ActiveCallCard: View {
                 .fill(TaredTheme.Colors.surfaceRaised)
                 .frame(width: 112, height: 148)
                 .overlay {
-                    VStack(spacing: TaredTheme.Spacing.xs) {
-                        Image(systemName: session.isCameraEnabled ? "video.fill" : "video.slash.fill")
-                            .font(.title2)
-                        Text(session.isMuted ? "Muted" : "Local")
-                            .font(TaredTheme.Typography.caption)
+                    if session.call.mediaMode == .video && session.isCameraEnabled && isLocalVideoAvailable {
+                        TaredWebRTCVideoView(
+                            mirror: true,
+                            onBind: onBindLocalRenderer,
+                            onUnbind: onUnbindLocalRenderer
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: TaredTheme.Radius.control, style: .continuous))
+                    } else {
+                        VStack(spacing: TaredTheme.Spacing.xs) {
+                            Image(systemName: session.isCameraEnabled ? "video.fill" : "video.slash.fill")
+                                .font(.title2)
+                            Text(session.isMuted ? "Muted" : "Local")
+                                .font(TaredTheme.Typography.caption)
+                        }
+                        .foregroundStyle(TaredTheme.Colors.textPrimary)
                     }
-                    .foregroundStyle(TaredTheme.Colors.textPrimary)
                 }
                 .padding(TaredTheme.Spacing.md)
         }
@@ -232,6 +281,34 @@ private struct CallTargetRow: View {
         .padding(TaredTheme.Spacing.sm)
         .background(TaredTheme.Colors.surfaceRaised.opacity(0.55))
         .clipShape(RoundedRectangle(cornerRadius: TaredTheme.Radius.control, style: .continuous))
+    }
+}
+
+private enum TaredCallPermissionGate {
+    static func requestAccess(for mediaMode: TaredCallMediaMode) async -> Bool {
+        let hasMicrophone = await requestAccess(for: .audio)
+        guard hasMicrophone else {
+            return false
+        }
+
+        if mediaMode == .video {
+            return await requestAccess(for: .video)
+        }
+
+        return true
+    }
+
+    private static func requestAccess(for mediaType: AVMediaType) async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: mediaType) {
+        case .authorized:
+            return true
+        case .notDetermined:
+            return await AVCaptureDevice.requestAccess(for: mediaType)
+        case .denied, .restricted:
+            return false
+        @unknown default:
+            return false
+        }
     }
 }
 

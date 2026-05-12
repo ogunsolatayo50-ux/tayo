@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import WebRTC
 
 @MainActor
 final class TaredAppModel: ObservableObject {
@@ -13,6 +14,8 @@ final class TaredAppModel: ObservableObject {
     @Published private(set) var frames: [TaredFrameOption] = []
     @Published private(set) var activeCall: TaredCallSession?
     @Published private(set) var remoteCallMediaState = TaredRemoteCallMediaState()
+    @Published private(set) var isLocalVideoAvailable = false
+    @Published private(set) var isRemoteVideoAvailable = false
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var realtimeStatus = "Disconnected"
@@ -29,12 +32,13 @@ final class TaredAppModel: ObservableObject {
     init(
         apiClient: TaredAPIClient = TaredAPIClient(),
         sessionStore: TaredSessionStore = TaredSessionStore(),
-        webRTCAdapter: TaredWebRTCAdapting = TaredPlaceholderWebRTCAdapter()
+        webRTCAdapter: TaredWebRTCAdapting = TaredNativeWebRTCAdapter()
     ) {
         self.apiClient = apiClient
         self.sessionStore = sessionStore
         self.webRTCAdapter = webRTCAdapter
         self.realtimeClient = TaredRealtimeClient(socketURL: apiClient.realtimeURL)
+        bindWebRTC()
         bindRealtime()
     }
 
@@ -80,8 +84,11 @@ final class TaredAppModel: ObservableObject {
             mediaDataById = [:]
             stories = []
             frames = []
+            await webRTCAdapter.end()
             activeCall = nil
             remoteCallMediaState = TaredRemoteCallMediaState()
+            isLocalVideoAvailable = false
+            isRemoteVideoAvailable = false
             realtimeStatus = "Disconnected"
         }
     }
@@ -342,6 +349,8 @@ final class TaredAppModel: ObservableObject {
         }
         activeCall = nil
         remoteCallMediaState = TaredRemoteCallMediaState()
+        isLocalVideoAvailable = false
+        isRemoteVideoAvailable = false
     }
 
     func toggleMute() {
@@ -358,6 +367,28 @@ final class TaredAppModel: ObservableObject {
         activeCall = session
         webRTCAdapter.setCameraEnabled(session.isCameraEnabled)
         emitLocalMediaState()
+    }
+
+    func bindLocalVideoRenderer(_ renderer: RTCVideoRenderer) {
+        webRTCAdapter.bindLocalRenderer(renderer)
+    }
+
+    func unbindLocalVideoRenderer(_ renderer: RTCVideoRenderer) {
+        webRTCAdapter.unbindLocalRenderer(renderer)
+    }
+
+    func bindRemoteVideoRenderer(_ renderer: RTCVideoRenderer) {
+        webRTCAdapter.bindRemoteRenderer(renderer)
+    }
+
+    func unbindRemoteVideoRenderer(_ renderer: RTCVideoRenderer) {
+        webRTCAdapter.unbindRemoteRenderer(renderer)
+    }
+
+    func reportCallPermissionDenied(_ mediaMode: TaredCallMediaMode) {
+        errorMessage = mediaMode == .video
+            ? "Microphone and camera permissions are required for video calls."
+            : "Microphone permission is required for audio calls."
     }
 
     func typingStarted(conversationId: String) {
@@ -379,6 +410,43 @@ final class TaredAppModel: ObservableObject {
     private func connectRealtime(token: String, deviceId: String) {
         realtimeStatus = "Connecting"
         realtimeClient.connect(token: token, deviceId: deviceId)
+    }
+
+    private func bindWebRTC() {
+        webRTCAdapter.onLocalIceCandidate = { [weak self] candidate in
+            Task { @MainActor in
+                guard let self, let session = self.activeCall else { return }
+                guard !self.isTerminalCallPhase(session.phase) else { return }
+                self.realtimeClient.sendIceCandidate(
+                    callId: session.call.id,
+                    targetUserId: session.remoteUserId,
+                    candidate: candidate
+                )
+            }
+        }
+        webRTCAdapter.onConnectionStateChanged = { [weak self] state in
+            Task { @MainActor in
+                guard let self, self.activeCall?.phase == .active || self.activeCall?.phase == .connecting else {
+                    return
+                }
+                self.activeCall?.statusText = "WebRTC \(state)"
+            }
+        }
+        webRTCAdapter.onLocalVideoChanged = { [weak self] isAvailable in
+            Task { @MainActor in
+                self?.isLocalVideoAvailable = isAvailable
+            }
+        }
+        webRTCAdapter.onRemoteVideoChanged = { [weak self] isAvailable in
+            Task { @MainActor in
+                self?.isRemoteVideoAvailable = isAvailable
+            }
+        }
+        webRTCAdapter.onError = { [weak self] message in
+            Task { @MainActor in
+                self?.errorMessage = message
+            }
+        }
     }
 
     private func bindRealtime() {
@@ -432,6 +500,11 @@ final class TaredAppModel: ObservableObject {
         }
         realtimeClient.onCallIceCandidate = { [weak self] payload in
             Task { @MainActor in
+                guard let session = self?.activeCall,
+                      session.call.id == payload.callId,
+                      self?.isTerminalCallPhase(session.phase) == false else {
+                    return
+                }
                 await self?.webRTCAdapter.addIceCandidate(payload.candidate)
             }
         }
@@ -446,6 +519,7 @@ final class TaredAppModel: ObservableObject {
         }
         realtimeClient.onCallError = { [weak self] message in
             Task { @MainActor in
+                await self?.webRTCAdapter.end()
                 self?.activeCall?.phase = .error
                 self?.activeCall?.statusText = "Call signaling error"
                 self?.errorMessage = message
@@ -475,6 +549,7 @@ final class TaredAppModel: ObservableObject {
 
     private func handleCallAccepted(_ payload: TaredRealtimeCallAcceptedPayload) async {
         guard let session = activeCall, session.call.id == payload.callId else { return }
+        guard !isTerminalCallPhase(session.phase) else { return }
         activeCall?.phase = .connecting
         activeCall?.statusText = "Connecting"
         do {
@@ -506,6 +581,7 @@ final class TaredAppModel: ObservableObject {
 
     private func handleCallOffer(_ payload: TaredRealtimeCallDescriptionPayload) async {
         guard let session = activeCall, session.call.id == payload.callId else { return }
+        guard !isTerminalCallPhase(session.phase) else { return }
         do {
             try await webRTCAdapter.receiveRemoteDescription(TaredSessionDescription(type: payload.type, sdp: payload.sdp))
             let answer = try await webRTCAdapter.createAnswer()
@@ -519,7 +595,8 @@ final class TaredAppModel: ObservableObject {
     }
 
     private func handleCallAnswer(_ payload: TaredRealtimeCallDescriptionPayload) async {
-        guard activeCall?.call.id == payload.callId else { return }
+        guard let session = activeCall, session.call.id == payload.callId else { return }
+        guard !isTerminalCallPhase(session.phase) else { return }
         do {
             try await webRTCAdapter.receiveRemoteDescription(TaredSessionDescription(type: payload.type, sdp: payload.sdp))
             activeCall?.phase = .active
@@ -538,6 +615,10 @@ final class TaredAppModel: ObservableObject {
             audioMuted: session.isMuted,
             cameraEnabled: session.isCameraEnabled
         )
+    }
+
+    private func isTerminalCallPhase(_ phase: TaredCallPhase) -> Bool {
+        phase == .ended || phase == .error
     }
 
     private func appendMessage(_ message: TaredMessage) {
@@ -667,37 +748,4 @@ struct TaredRemoteCallMediaState: Hashable {
     var userId: String?
     var audioMuted = false
     var cameraEnabled = true
-}
-
-protocol TaredWebRTCAdapting {
-    func prepare(mediaMode: TaredCallMediaMode, iceServers: [TaredIceServer]) async throws
-    func createOffer() async throws -> TaredSessionDescription
-    func createAnswer() async throws -> TaredSessionDescription
-    func receiveRemoteDescription(_ description: TaredSessionDescription) async throws
-    func addIceCandidate(_ candidate: TaredIceCandidate) async throws
-    func setAudioMuted(_ muted: Bool)
-    func setCameraEnabled(_ enabled: Bool)
-    func end() async
-}
-
-final class TaredPlaceholderWebRTCAdapter: TaredWebRTCAdapting {
-    private var mediaMode: TaredCallMediaMode = .audio
-
-    func prepare(mediaMode: TaredCallMediaMode, iceServers: [TaredIceServer]) async throws {
-        self.mediaMode = mediaMode
-    }
-
-    func createOffer() async throws -> TaredSessionDescription {
-        TaredSessionDescription(type: "offer", sdp: "v=0\r\ns=- Tared iOS alpha placeholder \(mediaMode.rawValue) offer\r\n")
-    }
-
-    func createAnswer() async throws -> TaredSessionDescription {
-        TaredSessionDescription(type: "answer", sdp: "v=0\r\ns=- Tared iOS alpha placeholder \(mediaMode.rawValue) answer\r\n")
-    }
-
-    func receiveRemoteDescription(_ description: TaredSessionDescription) async throws {}
-    func addIceCandidate(_ candidate: TaredIceCandidate) async throws {}
-    func setAudioMuted(_ muted: Bool) {}
-    func setCameraEnabled(_ enabled: Bool) {}
-    func end() async {}
 }

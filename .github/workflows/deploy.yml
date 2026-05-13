@@ -49,7 +49,7 @@ jobs:
 
       - name: Docker metadata — API
         id: meta_api
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE_API }}
           tags: |
@@ -58,7 +58,7 @@ jobs:
 
       - name: Docker metadata — Web
         id: meta_web
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE_WEB }}
           tags: |

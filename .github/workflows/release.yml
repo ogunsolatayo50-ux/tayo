@@ -1,0 +1,205 @@
+name: Release
+
+# Creates a versioned GitHub Release whenever a semver tag is pushed.
+# Tag format: v1.2.3
+#
+# What it does:
+#   1. Validates the tag follows semver
+#   2. Generates a changelog from conventional commits since last tag
+#   3. Creates a GitHub Release with the changelog
+#   4. Builds and pushes Docker images tagged with the version
+#
+# Usage:
+#   git tag v1.0.0 -m "Release v1.0.0"
+#   git push origin v1.0.0
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"   # pre-releases: v1.0.0-rc.1
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRY: ${{ secrets.REGISTRY || 'ghcr.io' }}
+  IMAGE_API: ${{ secrets.REGISTRY || 'ghcr.io' }}/${{ github.repository_owner }}/babble-api
+  IMAGE_WEB: ${{ secrets.REGISTRY || 'ghcr.io' }}/${{ github.repository_owner }}/babble-web
+
+jobs:
+  # ================================================================
+  # Job 1: Validate tag and generate changelog
+  # ================================================================
+  validate_and_changelog:
+    runs-on: ubuntu-latest
+    name: Validate Tag & Generate Changelog
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+      changelog: ${{ steps.changelog.outputs.changelog }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # full history for changelog
+
+      - name: Parse tag
+        id: tag
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          VERSION="${TAG#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if echo "$TAG" | grep -qE "\-"; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "📦 Pre-release: $TAG"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "📦 Release: $TAG"
+          fi
+
+      - name: Validate semver format
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if ! echo "$TAG" | grep -qE "^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$"; then
+            echo "❌ Tag '$TAG' is not valid semver (expected vX.Y.Z or vX.Y.Z-pre)"
+            exit 1
+          fi
+          echo "✅ Tag format valid: $TAG"
+
+      - name: Generate changelog from conventional commits
+        id: changelog
+        run: |
+          # Get previous tag for range
+          PREV_TAG=$(git tag --sort=-version:refname | grep -E "^v[0-9]" | sed -n '2p' || echo "")
+          CURRENT_TAG="${GITHUB_REF#refs/tags/}"
+
+          if [ -n "$PREV_TAG" ]; then
+            RANGE="${PREV_TAG}..${CURRENT_TAG}"
+          else
+            RANGE="${CURRENT_TAG}"
+          fi
+
+          echo "Generating changelog for range: $RANGE"
+
+          # Build changelog by conventional commit type
+          FEATURES=$(git log "$RANGE" --pretty="%s" 2>/dev/null | grep "^feat" | sed 's/^/- /' || true)
+          FIXES=$(git log "$RANGE" --pretty="%s" 2>/dev/null | grep "^fix" | sed 's/^/- /' || true)
+          INFRA=$(git log "$RANGE" --pretty="%s" 2>/dev/null | grep "^infra\|^ci\|^chore" | sed 's/^/- /' || true)
+          DOCS=$(git log "$RANGE" --pretty="%s" 2>/dev/null | grep "^docs" | sed 's/^/- /' || true)
+
+          CHANGELOG=""
+          if [ -n "$FEATURES" ]; then
+            CHANGELOG="${CHANGELOG}### ✨ Features\n${FEATURES}\n\n"
+          fi
+          if [ -n "$FIXES" ]; then
+            CHANGELOG="${CHANGELOG}### 🐛 Bug Fixes\n${FIXES}\n\n"
+          fi
+          if [ -n "$INFRA" ]; then
+            CHANGELOG="${CHANGELOG}### 🔧 Infrastructure & CI\n${INFRA}\n\n"
+          fi
+          if [ -n "$DOCS" ]; then
+            CHANGELOG="${CHANGELOG}### 📚 Documentation\n${DOCS}\n\n"
+          fi
+          if [ -z "$CHANGELOG" ]; then
+            CHANGELOG="No conventional commits found since last release.\n"
+          fi
+
+          # Write to file (multiline output via GITHUB_OUTPUT delimiter)
+          printf '%s' "$CHANGELOG" > /tmp/changelog.md
+          {
+            echo "changelog<<CHANGELOG_EOF"
+            cat /tmp/changelog.md
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "--- Changelog preview ---"
+          cat /tmp/changelog.md
+
+  # ================================================================
+  # Job 2: Build and push versioned Docker images
+  # ================================================================
+  build_release_images:
+    runs-on: ubuntu-latest
+    name: Build & Push Release Images
+    needs: validate_and_changelog
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USER || github.actor }}
+          password: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_API }}:${{ needs.validate_and_changelog.outputs.version }}
+            ${{ env.IMAGE_API }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push Web image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_WEB }}:${{ needs.validate_and_changelog.outputs.version }}
+            ${{ env.IMAGE_WEB }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL || 'http://localhost:3001' }}
+
+  # ================================================================
+  # Job 3: Create GitHub Release
+  # ================================================================
+  create_release:
+    runs-on: ubuntu-latest
+    name: Create GitHub Release
+    needs: [validate_and_changelog, build_release_images]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "Babble ${{ github.ref_name }}"
+          prerelease: ${{ needs.validate_and_changelog.outputs.prerelease }}
+          body: |
+            ## What's Changed
+
+            ${{ needs.validate_and_changelog.outputs.changelog }}
+
+            ## Docker Images
+
+            Pull the release images:
+            ```bash
+            docker pull ${{ env.IMAGE_API }}:${{ needs.validate_and_changelog.outputs.version }}
+            docker pull ${{ env.IMAGE_WEB }}:${{ needs.validate_and_changelog.outputs.version }}
+            ```
+
+            ## Deploy
+
+            ```bash
+            # Update docker-compose.yml image tags, then:
+            docker-compose up -d api web
+            ```
+
+            ---
+            *Generated by [AGENT_DEVOPS_INFRA release workflow](https://github.com/${{ github.repository }}/actions)*

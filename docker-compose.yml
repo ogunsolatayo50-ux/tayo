@@ -175,6 +175,9 @@ services:
       JWT_EXPIRATION:     ${JWT_EXPIRATION:-15m}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET must be set in .env}
       JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-7d}
+      # CORS: comma-separated list of allowed origins.
+      # AGENT_AUTH_BACKEND should read this in main.ts instead of origin: true.
+      CORS_ORIGINS:       ${CORS_ORIGINS:-http://localhost:3000}
     ports:
       - "3001:3001"
     depends_on:

@@ -22,7 +22,7 @@ jobs:
     name: Verify Agent File Ownership
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       
@@ -87,7 +87,7 @@ jobs:
     name: Block tared Project Edits
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       
@@ -122,7 +122,7 @@ jobs:
     name: Validate Contract Definitions
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -154,7 +154,7 @@ jobs:
     name: Check Forbidden Cross-Domain Imports
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Check import rules
         run: |
@@ -198,7 +198,7 @@ jobs:
     name: Full TypeScript Type Checking
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -225,7 +225,7 @@ jobs:
     name: Validate Agent Configuration
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -284,7 +284,7 @@ jobs:
     needs: [verify_agent_ownership, block_tared_edits, validate_contracts, check_forbidden_imports, type_checking, validate_agent_config]
     
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       
       - name: Generate enforcement report
         run: |

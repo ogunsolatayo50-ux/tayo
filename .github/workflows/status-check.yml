@@ -1,0 +1,136 @@
+name: Agent Status Check
+
+# Lightweight status snapshot — runs on every push and on a schedule.
+# Reads .agent-status/AGENTS.json and posts a summary to the workflow log.
+# This lets the team see agent progress without opening the full progression workflow.
+
+on:
+  push:
+    branches:
+      - "wip/**"
+      - main
+      - develop
+  schedule:
+    # Run every 2 hours to catch stale agents
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+jobs:
+  agent_status_snapshot:
+    runs-on: ubuntu-latest
+    name: Agent Status Snapshot
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Snapshot agent status
+        id: snapshot
+        run: |
+          echo "=== BABBLE AGENT STATUS CHECK $(date -u '+%Y-%m-%d %H:%M UTC') ==="
+          echo ""
+
+          if [ ! -f ".agent-status/AGENTS.json" ]; then
+            echo "❌ .agent-status/AGENTS.json missing — framework not yet initialized"
+            exit 1
+          fi
+
+          python3 - <<'PYEOF'
+          import json, sys
+
+          with open('.agent-status/AGENTS.json') as f:
+              data = json.load(f)
+
+          agents = data.get('agents', {})
+          ts = data.get('timestamp', 'unknown')
+          print(f"Last updated: {ts}")
+          print("")
+
+          ready, blocked, complete, in_prog = [], [], [], []
+          for name, info in agents.items():
+              s = info.get('status', 'UNKNOWN')
+              if s == 'READY':
+                  ready.append(name)
+              elif s == 'BLOCKED':
+                  blocked.append(name)
+              elif s in ('COMPLETE', 'committed'):
+                  complete.append(name)
+              elif s == 'IN_PROGRESS':
+                  in_prog.append(name)
+
+          print(f"✅ COMPLETE  ({len(complete)}): {', '.join(complete) or '—'}")
+          print(f"🟡 IN PROG.  ({len(in_prog)}): {', '.join(in_prog) or '—'}")
+          print(f"🟢 READY     ({len(ready)}): {', '.join(ready) or '—'}")
+          print(f"🔴 BLOCKED   ({len(blocked)}): {', '.join(blocked) or '—'}")
+          print("")
+
+          if blocked:
+              print("Blocking details:")
+              for name in blocked:
+                  info = agents[name]
+                  print(f"  {name} ← waiting on: {', '.join(info.get('blocked_by', []))}")
+              print("")
+
+          total = len(agents)
+          done = len(complete)
+          pct = int(done / total * 100) if total else 0
+          print(f"Overall progress: {done}/{total} agents complete ({pct}%)")
+
+          # Fail if all agents are blocked (deadlock detection)
+          if blocked and not ready and not in_prog and not complete:
+              print("")
+              print("⚠️  DEADLOCK DETECTED — all agents blocked, none ready")
+              sys.exit(1)
+          PYEOF
+
+      - name: Check infra health endpoints
+        continue-on-error: true
+        run: |
+          echo ""
+          echo "=== Infrastructure Health (CI environment) ==="
+          echo "Note: docker services not available in CI — checking config only"
+
+          # Verify docker-compose.yml is parseable
+          python3 -c "
+          import sys
+          try:
+              import yaml
+          except ImportError:
+              print('yaml not available — skipping parse check')
+              sys.exit(0)
+          with open('docker-compose.yml') as f:
+              doc = yaml.safe_load(f)
+          services = list(doc.get('services', {}).keys())
+          print(f'docker-compose services: {services}')
+          required = ['postgres', 'redis', 'elasticsearch']
+          missing = [s for s in required if s not in services]
+          if missing:
+              print(f'❌ Missing services: {missing}')
+              sys.exit(1)
+          print('✅ All required services defined in docker-compose.yml')
+          " || echo "Checked without yaml library — skipped"
+
+      - name: Verify workflow files present
+        run: |
+          echo ""
+          echo "=== CI/CD Workflow Verification ==="
+          REQUIRED_WORKFLOWS=(
+            ".github/workflows/ci.yml"
+            ".github/workflows/agent-boundary-enforcement.yml"
+            ".github/workflows/autonomous-progression.yml"
+            ".github/workflows/status-check.yml"
+          )
+          ALL_OK=true
+          for wf in "${REQUIRED_WORKFLOWS[@]}"; do
+            if [ -f "$wf" ]; then
+              echo "  ✅ $wf"
+            else
+              echo "  ❌ MISSING: $wf"
+              ALL_OK=false
+            fi
+          done
+          if [ "$ALL_OK" != "true" ]; then
+            echo "❌ One or more required workflow files are missing"
+            exit 1
+          fi
+          echo ""
+          echo "✅ All required workflow files present"

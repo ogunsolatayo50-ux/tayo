@@ -1,0 +1,202 @@
+name: Autonomous Agent Progression
+
+# Reads .agent-status/AGENTS.json on every push to wip/* branches and:
+#   1. Validates the JSON is well-formed
+#   2. Reports which agents are READY vs BLOCKED
+#   3. After a successful push from AGENT_DEVOPS_INFRA, marks downstream
+#      agents READY (no human gate needed for infra completion)
+#   4. Fails the workflow if any agent violates ordering constraints
+
+on:
+  push:
+    branches:
+      - "wip/**"
+      - main
+      - develop
+  workflow_dispatch:
+
+jobs:
+  # ================================================================
+  # Job 1: VALIDATE AGENT STATUS FILE
+  # ================================================================
+  validate_agent_status:
+    runs-on: ubuntu-latest
+    name: Validate .agent-status/AGENTS.json
+    outputs:
+      devops_committed: ${{ steps.parse.outputs.devops_committed }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check status file exists
+        run: |
+          if [ ! -f ".agent-status/AGENTS.json" ]; then
+            echo "❌ .agent-status/AGENTS.json not found"
+            exit 1
+          fi
+          echo "✅ Status file found"
+
+      - name: Validate JSON syntax
+        run: |
+          python3 -c "
+          import json, sys
+          with open('.agent-status/AGENTS.json') as f:
+              data = json.load(f)
+          required_agents = [
+            'AGENT_DEVOPS_INFRA',
+            'AGENT_TYPES_ARCHITECT',
+            'AGENT_DB_SCHEMA',
+            'AGENT_AUTH_BACKEND',
+            'AGENT_WEB_FRONTEND',
+            'AGENT_TESTING'
+          ]
+          agents = data.get('agents', {})
+          missing = [a for a in required_agents if a not in agents]
+          if missing:
+              print(f'❌ Missing agents: {missing}')
+              sys.exit(1)
+          for name, info in agents.items():
+              for field in ('stage', 'status', 'blocked_by', 'unblocks'):
+                  if field not in info:
+                      print(f'❌ Agent {name} missing field: {field}')
+                      sys.exit(1)
+          print('✅ AGENTS.json is valid')
+          print(f'   Agents tracked: {len(agents)}')
+          for name, info in agents.items():
+              print(f'   {name}: stage={info[\"stage\"]} status={info[\"status\"]}')
+          "
+
+      - name: Parse devops completion status
+        id: parse
+        run: |
+          COMMITTED=$(python3 -c "
+          import json
+          with open('.agent-status/AGENTS.json') as f:
+              data = json.load(f)
+          print(str(data['agents']['AGENT_DEVOPS_INFRA'].get('committed', False)).lower())
+          ")
+          echo "devops_committed=$COMMITTED" >> "$GITHUB_OUTPUT"
+          echo "AGENT_DEVOPS_INFRA committed: $COMMITTED"
+
+  # ================================================================
+  # Job 2: REPORT PROGRESSION STATE
+  # ================================================================
+  progression_report:
+    runs-on: ubuntu-latest
+    name: Agent Progression State Report
+    needs: validate_agent_status
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Print full progression table
+        run: |
+          echo "╔══════════════════════════════════════════════════════════════╗"
+          echo "║          BABBLE AUTONOMOUS AGENT PROGRESSION REPORT          ║"
+          echo "╚══════════════════════════════════════════════════════════════╝"
+          echo ""
+          python3 - <<'PYEOF'
+          import json
+          with open('.agent-status/AGENTS.json') as f:
+              data = json.load(f)
+          agents = data['agents']
+          icons = {'READY': '🟢', 'BLOCKED': '🔴', 'COMPLETE': '✅', 'IN_PROGRESS': '🟡'}
+          print(f"{'AGENT':<30} {'STAGE':<7} {'STATUS':<14} {'BLOCKED_BY'}")
+          print("-" * 80)
+          for name, info in agents.items():
+              icon = icons.get(info['status'], '❓')
+              blocked = ', '.join(info.get('blocked_by', [])) or 'none'
+              committed = ' [committed]' if info.get('committed') else ''
+              print(f"{icon} {name:<28} {info['stage']:<7} {info['status']:<14} {blocked}{committed}")
+          print("")
+          ready = [n for n, i in agents.items() if i['status'] == 'READY']
+          blocked = [n for n, i in agents.items() if i['status'] == 'BLOCKED']
+          complete = [n for n, i in agents.items() if i['status'] in ('COMPLETE', 'committed')]
+          print(f"🟢 READY    ({len(ready)}): {', '.join(ready) or 'none'}")
+          print(f"🔴 BLOCKED  ({len(blocked)}): {', '.join(blocked) or 'none'}")
+          print(f"✅ COMPLETE ({len(complete)}): {', '.join(complete) or 'none'}")
+          PYEOF
+
+  # ================================================================
+  # Job 3: UNBLOCK DOWNSTREAM AGENTS WHEN DEVOPS COMPLETES
+  # ================================================================
+  unblock_downstream:
+    runs-on: ubuntu-latest
+    name: Unblock Downstream Agents (if DevOps committed)
+    needs: validate_agent_status
+    if: needs.validate_agent_status.outputs.devops_committed == 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update agent status — unblock downstream
+        run: |
+          echo "AGENT_DEVOPS_INFRA has committed — unblocking downstream agents..."
+          python3 - <<'PYEOF'
+          import json, datetime
+          with open('.agent-status/AGENTS.json') as f:
+              data = json.load(f)
+          agents = data['agents']
+
+          # AGENT_DEVOPS_INFRA unblocks: AGENT_TYPES_ARCHITECT, AGENT_AUTH_BACKEND, AGENT_WEB_FRONTEND
+          unblocked = agents['AGENT_DEVOPS_INFRA'].get('unblocks', [])
+          for name in unblocked:
+              if name in agents:
+                  old_blocked_by = agents[name].get('blocked_by', [])
+                  agents[name]['blocked_by'] = [b for b in old_blocked_by if b != 'AGENT_DEVOPS_INFRA']
+                  if not agents[name]['blocked_by']:
+                      agents[name]['status'] = 'READY'
+                      print(f'  ✅ {name} → READY')
+                  else:
+                      print(f'  ⏳ {name} still blocked by: {agents[name]["blocked_by"]}')
+
+          agents['AGENT_DEVOPS_INFRA']['status'] = 'COMPLETE'
+          data['timestamp'] = datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+          with open('.agent-status/AGENTS.json', 'w') as f:
+              json.dump(data, f, indent=2)
+          print('Updated AGENTS.json written.')
+          PYEOF
+
+      - name: Commit updated AGENTS.json
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .agent-status/AGENTS.json
+          git diff --staged --quiet || git commit -m "ci: unblock downstream agents — AGENT_DEVOPS_INFRA complete [skip ci]"
+          git push || echo "Nothing to push"
+
+  # ================================================================
+  # Job 4: ORDERING CONSTRAINT CHECK
+  # ================================================================
+  ordering_constraints:
+    runs-on: ubuntu-latest
+    name: Validate Agent Ordering Constraints
+    needs: validate_agent_status
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check no stage-N+1 agent is READY before stage-N completes
+        run: |
+          python3 - <<'PYEOF'
+          import json, sys
+          with open('.agent-status/AGENTS.json') as f:
+              data = json.load(f)
+          agents = data['agents']
+          errors = []
+          for name, info in agents.items():
+              for blocker in info.get('blocked_by', []):
+                  if blocker not in agents:
+                      continue
+                  blocker_status = agents[blocker]['status']
+                  if info['status'] == 'READY' and blocker_status not in ('COMPLETE', 'committed'):
+                      errors.append(f'{name} is READY but blocker {blocker} is still {blocker_status}')
+          if errors:
+              print('❌ Ordering constraint violations:')
+              for e in errors:
+                  print(f'   {e}')
+              sys.exit(1)
+          print('✅ All ordering constraints satisfied')
+          PYEOF

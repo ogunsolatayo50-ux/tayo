@@ -19,7 +19,39 @@ describe("validateEnv", () => {
       NODE_ENV: "development",
       PORT: 4000,
       DATABASE_URL: baseEnv.DATABASE_URL,
-      SESSION_SECRET: baseEnv.SESSION_SECRET
+      SESSION_SECRET: baseEnv.SESSION_SECRET,
+      MEDIA_STORAGE_DRIVER: "local"
+    });
+  });
+
+  it("does not require S3 variables for local media storage", () => {
+    expect(validateEnv({ ...baseEnv, MEDIA_STORAGE_DRIVER: "local" })).toMatchObject({
+      MEDIA_STORAGE_DRIVER: "local"
+    });
+  });
+
+  it("requires S3 variables when S3 media storage is enabled", () => {
+    expect(() => validateEnv({ ...baseEnv, MEDIA_STORAGE_DRIVER: "s3" })).toThrow(
+      "Missing required S3 environment variables for MEDIA_STORAGE_DRIVER=s3: S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY"
+    );
+  });
+
+  it("parses S3 media storage configuration", () => {
+    expect(
+      validateEnv({
+        ...baseEnv,
+        MEDIA_STORAGE_DRIVER: "s3",
+        S3_ENDPOINT: "http://localhost:9000",
+        S3_REGION: "us-east-1",
+        S3_BUCKET: "tared-alpha-media",
+        S3_ACCESS_KEY_ID: "local-access-key",
+        S3_SECRET_ACCESS_KEY: "local-secret-key",
+        S3_FORCE_PATH_STYLE: "true"
+      })
+    ).toMatchObject({
+      MEDIA_STORAGE_DRIVER: "s3",
+      S3_BUCKET: "tared-alpha-media",
+      S3_FORCE_PATH_STYLE: true
     });
   });
 

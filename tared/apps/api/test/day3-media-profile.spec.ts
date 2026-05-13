@@ -1,6 +1,9 @@
 import { ForbiddenException } from "@nestjs/common";
 import { EncryptionMode, MediaKind, MessageKind } from "@prisma/client";
+import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
 import { ConversationsService } from "../src/modules/conversations/conversations.service";
+import { MediaStorageService } from "../src/modules/media/media-storage.service";
 import { MediaService, validateGifHeader, validateUploadMetadata } from "../src/modules/media/media.service";
 import { MessagesService } from "../src/modules/messages/messages.service";
 import { ProfileService } from "../src/modules/profile/profile.service";
@@ -22,7 +25,12 @@ describe("Day 3 media, reactions, stories, profile, and frames", () => {
       }
     };
     const conversations = { assertParticipant: jest.fn().mockResolvedValue(undefined) };
-    const service = new MediaService(prisma as unknown as PrismaService, conversations as unknown as ConversationsService);
+    const storage = mediaStorageMock();
+    const service = new MediaService(
+      prisma as unknown as PrismaService,
+      conversations as unknown as ConversationsService,
+      storage as unknown as MediaStorageService
+    );
 
     const response = await service.createUploadIntent("usr_1", {
       kind: MediaKind.voice,
@@ -34,9 +42,64 @@ describe("Day 3 media, reactions, stories, profile, and frames", () => {
     });
 
     expect(conversations.assertParticipant).toHaveBeenCalledWith("con_1", "usr_1");
+    expect(prisma.mediaObject.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ storageBucket: "tared-alpha-private" })
+      })
+    );
     expect(response.media.kind).toBe(MediaKind.voice);
     expect(response.media.durationMs).toBe(12000);
     expect(response.media.isComplete).toBe(false);
+  });
+
+  it("stores completed uploads through configured private media storage", async () => {
+    const bytes = Buffer.from("GIF89a", "ascii");
+    const media = {
+      ...mediaRecord("med_gif", MediaKind.gif),
+      ownerUserId: "usr_1",
+      conversationId: "con_1",
+      storageBucket: "private-bucket",
+      storageKey: "usr_1/safe.gif",
+      byteSize: bytes.length,
+      sha256: null,
+      validatedAt: null
+    };
+    const prisma = {
+      mediaObject: {
+        findUnique: jest.fn().mockResolvedValue(media),
+        update: jest.fn().mockImplementation(({ data }) => ({
+          ...media,
+          ...data,
+          encryptionKeyRef: null,
+          createdAt: new Date("2026-05-11T00:00:00.000Z")
+        }))
+      }
+    };
+    const conversations = { assertParticipant: jest.fn() };
+    const storage = mediaStorageMock();
+    const service = new MediaService(
+      prisma as unknown as PrismaService,
+      conversations as unknown as ConversationsService,
+      storage as unknown as MediaStorageService
+    );
+
+    await service.completeUpload("usr_1", "med_gif", {
+      dataBase64: bytes.toString("base64"),
+      sha256: sha256(bytes)
+    });
+
+    expect(storage.putPrivateObject).toHaveBeenCalledWith({
+      bucket: "private-bucket",
+      key: "usr_1/safe.gif",
+      body: bytes,
+      contentType: "image/gif",
+      byteSize: bytes.length
+    });
+    expect(prisma.mediaObject.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ sha256: sha256(bytes), validatedAt: expect.any(Date) })
+      })
+    );
   });
 
   it("denies unauthorized private conversation media access", async () => {
@@ -65,9 +128,15 @@ describe("Day 3 media, reactions, stories, profile, and frames", () => {
       }
     };
     const conversations = { assertParticipant: jest.fn().mockRejectedValue(new ForbiddenException("no")) };
-    const service = new MediaService(prisma as unknown as PrismaService, conversations as unknown as ConversationsService);
+    const storage = mediaStorageMock();
+    const service = new MediaService(
+      prisma as unknown as PrismaService,
+      conversations as unknown as ConversationsService,
+      storage as unknown as MediaStorageService
+    );
 
     await expect(service.getPrivateMedia("usr_intruder", "med_1")).rejects.toBeInstanceOf(ForbiddenException);
+    expect(storage.getPrivateObject).not.toHaveBeenCalled();
   });
 
   it("validates GIF metadata and GIF87a/GIF89a headers", () => {
@@ -275,4 +344,17 @@ function mediaRecord(id: string, kind: MediaKind) {
     deletedAt: null,
     createdAt: new Date("2026-05-11T00:00:00.000Z")
   };
+}
+
+function mediaStorageMock() {
+  return {
+    getStorageBucket: jest.fn().mockReturnValue("tared-alpha-private"),
+    putPrivateObject: jest.fn().mockResolvedValue(undefined),
+    getPrivateObject: jest.fn().mockResolvedValue({ stream: Readable.from(Buffer.from("media")) }),
+    objectExists: jest.fn().mockResolvedValue(true)
+  };
+}
+
+function sha256(bytes: Buffer): string {
+  return createHash("sha256").update(bytes).digest("hex");
 }

@@ -1,14 +1,10 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { EncryptionMode, MediaKind } from "@prisma/client";
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, normalize } from "node:path";
 import { PrismaService } from "../../prisma/prisma.service";
 import { ConversationsService } from "../conversations/conversations.service";
+import { MediaStorageService } from "./media-storage.service";
 
-const LOCAL_PRIVATE_MEDIA_BUCKET = "tared-alpha-private";
-const MEDIA_ROOT = join(process.cwd(), ".tared-media");
 const LIMITS: Record<MediaKind, number> = {
   voice: 10 * 1024 * 1024,
   gif: 5 * 1024 * 1024,
@@ -57,7 +53,8 @@ export interface CompleteMediaUploadDto {
 export class MediaService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly conversationsService: ConversationsService
+    private readonly conversationsService: ConversationsService,
+    private readonly mediaStorage: MediaStorageService
   ) {}
 
   async createUploadIntent(userId: string, dto: CreateMediaUploadDto) {
@@ -72,7 +69,7 @@ export class MediaService {
         ownerUserId: userId,
         conversationId: normalized.conversationId ?? null,
         kind: normalized.kind,
-        storageBucket: LOCAL_PRIVATE_MEDIA_BUCKET,
+        storageBucket: this.mediaStorage.getStorageBucket(),
         storageKey: `${userId}/${Date.now()}-${randomBytes(12).toString("hex")}-${safeFileName(normalized.fileName)}`,
         fileName: normalized.fileName,
         mimeType: normalized.mimeType,
@@ -113,9 +110,13 @@ export class MediaService {
       throw new ForbiddenException("Uploaded sha256 does not match");
     }
 
-    const filePath = storagePath(media.storageKey);
-    await mkdir(dirname(filePath), { recursive: true });
-    await writeFile(filePath, bytes, { flag: "wx" });
+    await this.mediaStorage.putPrivateObject({
+      bucket: media.storageBucket,
+      key: media.storageKey,
+      body: bytes,
+      contentType: media.mimeType,
+      byteSize: media.byteSize
+    });
 
     const updated = await this.prisma.mediaObject.update({
       where: { id: media.id },
@@ -144,14 +145,14 @@ export class MediaService {
       throw new ForbiddenException("Media access denied");
     }
 
-    const filePath = storagePath(media.storageKey);
-    if (!existsSync(filePath)) {
-      throw new NotFoundException("Media bytes not found");
-    }
+    const object = await this.mediaStorage.getPrivateObject({
+      bucket: media.storageBucket,
+      key: media.storageKey
+    });
 
     return {
       media,
-      stream: createReadStream(filePath)
+      stream: object.stream
     };
   }
 
@@ -301,16 +302,6 @@ export function toMediaSummary(media: {
     isComplete: media.validatedAt !== null,
     createdAt: media.createdAt.toISOString()
   };
-}
-
-function storagePath(storageKey: string): string {
-  const candidate = normalize(join(MEDIA_ROOT, storageKey));
-
-  if (!candidate.startsWith(MEDIA_ROOT)) {
-    throw new ForbiddenException("Invalid storage key");
-  }
-
-  return candidate;
 }
 
 function safeFileName(fileName: string): string {

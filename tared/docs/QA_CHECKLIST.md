@@ -34,7 +34,9 @@
 - [ ] Reaction add/remove persists and broadcasts.
 - [ ] GIF upload validates MIME, extension, and GIF87a/GIF89a header.
 - [ ] Private media endpoint rejects unauthorized user.
-- [ ] Local alpha media storage is acceptable for the test or S3-compatible storage is implemented and verified.
+- [ ] `MEDIA_STORAGE_DRIVER=s3` is configured for tester deployment, or `local` is explicitly accepted as a single-instance alpha fallback.
+- [ ] S3/MinIO private media upload and authenticated download pass the backend smoke test.
+- [ ] Direct S3 object URLs are not returned to clients.
 - [ ] Voice media stores duration and plays through authenticated access.
 - [ ] Story feed excludes expired stories.
 - [ ] Story delete requires owner.
@@ -134,7 +136,7 @@
 - [ ] Backend HTTP smoke test passed against deployed URL with synthetic users.
 - [ ] Environment variables documented.
 - [ ] Redis usage is either verified or documented as optional/config-ready for single-instance alpha.
-- [ ] S3/MinIO usage is either verified or documented as local-alpha fallback.
+- [ ] S3/MinIO private media storage is verified against the alpha bucket, or local storage is documented as a single-instance fallback.
 - [ ] TURN is provisioned and verified on at least one restrictive network.
 - [ ] Android native WebRTC build verification remains passing.
 - [ ] iOS native WebRTC is verified on Mac/Xcode.

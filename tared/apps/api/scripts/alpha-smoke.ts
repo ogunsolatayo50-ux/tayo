@@ -121,6 +121,7 @@ async function main(): Promise<void> {
   });
 
   logStep("private GIF media");
+  console.log("smoke: private GIF upload/download verifies the configured media storage backend");
   const gifBytes = Buffer.from("GIF89a", "ascii");
   const media = await authedJson<MediaUploadResponse>("/v2/media/uploads", aliceLogin.session.token, {
     method: "POST",

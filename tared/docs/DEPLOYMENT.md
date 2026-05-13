@@ -14,7 +14,7 @@ Backend:
 - Node.js runtime for NestJS.
 - PostgreSQL.
 - Redis-ready configuration. Redis is optional in Phase 1 unless a Redis-backed adapter/rate limiter is added.
-- S3-compatible object storage configuration. Phase 1 media still uses local private storage unless an S3 adapter is implemented.
+- S3-compatible private media storage configuration. `MEDIA_STORAGE_DRIVER=s3` is recommended for tester deployment; `local` is single-instance/local-alpha only.
 - HTTPS endpoint.
 
 Local/dev:
@@ -31,11 +31,13 @@ Backend:
 Optional/config-ready:
 - `CORS_ALLOWED_ORIGINS` comma-separated browser origins. Wildcard CORS is blocked in production.
 - `REDIS_URL`
+- `MEDIA_STORAGE_DRIVER`
 - `S3_ENDPOINT`
 - `S3_REGION`
 - `S3_BUCKET`
 - `S3_ACCESS_KEY_ID`
 - `S3_SECRET_ACCESS_KEY`
+- `S3_FORCE_PATH_STYLE`
 - `WEBRTC_STUN_URLS`
 - `WEBRTC_TURN_URLS`
 - `WEBRTC_TURN_USERNAME`
@@ -57,7 +59,7 @@ Volumes:
 - PostgreSQL data.
 - MinIO data.
 - API node modules.
-- Local alpha media storage.
+- Local alpha media storage when `MEDIA_STORAGE_DRIVER=local`.
 
 Health checks:
 - PostgreSQL readiness.
@@ -67,7 +69,9 @@ Health checks:
 
 Important:
 - The API service does not fake migration readiness. Review committed migrations before deployment, then run `npm run prisma:migrate:deploy` against the target database.
-- Until S3 storage is wired in code, MinIO is available for integration work but private media is stored by the API in local alpha storage.
+- `MEDIA_STORAGE_DRIVER=s3` stores private media in S3-compatible object storage and still serves bytes only through authenticated backend media endpoints.
+- `MEDIA_STORAGE_DRIVER=local` stores private media under the API `.tared-media` folder and is not suitable for multi-instance or ephemeral deployments.
+- Docker Compose includes a MinIO bucket init service for the local `tared-alpha-media` bucket.
 - The initial migration was smoke-tested against local Docker Postgres with `prisma migrate dev`, `prisma migrate status`, and `prisma migrate deploy`.
 
 ## Backend Release Steps
@@ -75,7 +79,7 @@ Important:
 1. Provision PostgreSQL.
 2. Review the committed initial Prisma migration.
 3. Run `npm run prisma:migrate:deploy` against the alpha database.
-4. Provision S3-compatible bucket or explicitly accept local alpha media storage for a closed test.
+4. Provision S3-compatible bucket and set `MEDIA_STORAGE_DRIVER=s3`, or explicitly accept local alpha media storage for a single-instance closed test.
 5. Configure Redis URL or documented disabled alpha mode.
 6. Set environment variables.
 7. Start backend.
@@ -89,12 +93,30 @@ Important:
     $env:TARED_ALPHA_TEST_EMAIL_PREFIX="tared-alpha-smoke"
     npm.cmd run smoke:alpha
     ```
-11. Verify media upload/access path in the smoke output.
+11. Verify media upload/access path in the smoke output. The private GIF upload/download check exercises the configured media storage backend.
 12. Verify Socket.IO connection from test clients.
 13. Verify call signaling events with authenticated users.
 14. Verify configured STUN/TURN values are returned in call setup and work on real networks.
 
-The HTTP smoke test creates temporary synthetic users. It covers liveness/readiness, signup/login, `/v2/me`, user search, direct conversations, text messages, reactions, private GIF upload/download with unauthorized access rejection, call create/get/accept/reject/end, and ICE server config presence.
+The HTTP smoke test creates temporary synthetic users. It covers liveness/readiness, signup/login, `/v2/me`, user search, direct conversations, text messages, reactions, private GIF upload/download through the configured private storage driver with unauthorized access rejection, call create/get/accept/reject/end, and ICE server config presence.
+
+## Private Media Storage
+
+Tared alpha supports two private media storage drivers:
+- `MEDIA_STORAGE_DRIVER=local`: stores bytes under the API process `.tared-media` folder. Use only for local development or a deliberately single-instance closed test.
+- `MEDIA_STORAGE_DRIVER=s3`: stores bytes in an S3-compatible bucket using backend-generated object keys. Use this for internal tester deployment.
+
+Required S3-mode variables:
+- `S3_ENDPOINT`
+- `S3_REGION`
+- `S3_BUCKET`
+- `S3_ACCESS_KEY_ID`
+- `S3_SECRET_ACCESS_KEY`
+- `S3_FORCE_PATH_STYLE` for MinIO/path-style endpoints when needed.
+
+Private media is never exposed as public object URLs. Clients continue to upload through the existing authenticated API completion endpoint and download through `GET /v2/media/:mediaId`. Direct-to-S3 upload is deferred until after alpha.
+
+Known alpha tradeoff: if S3 upload succeeds and the subsequent database update fails, an orphaned object can remain. This is accepted for internal alpha and should be cleaned with a later reconciliation job before production claims.
 
 Socket.IO smoke testing remains manual until a client dependency is added. Use two authenticated test sessions and verify:
 - Connect to `/v2/realtime` with `auth.token`.
@@ -140,7 +162,8 @@ Current hardening status:
 - Android native WebRTC source/build verification has passed.
 - iOS native WebRTC source is committed, but Mac/Xcode build verification is still pending.
 - Backend Phase 1 deployment hardening includes local-dev-friendly CORS config with production wildcard blocking, request IDs, basic security headers, bounded JSON body parsing, global request validation, in-memory rate limiting, database readiness checks, and a committed initial Prisma migration that was smoke-tested locally.
-- Redis, S3/MinIO, and TURN remain configuration-ready only until code paths and real-network smoke tests prove them.
+- S3/MinIO private media storage is implemented, but must be smoke-tested against the target alpha bucket before 20 testers.
+- Redis and TURN remain configuration-ready until code paths and real-network smoke tests prove them.
 - `local.properties` remains machine-specific and must not be committed.
 
 Smoke before invite:

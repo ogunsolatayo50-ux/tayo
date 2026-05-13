@@ -43,8 +43,10 @@ Mitigation:
 - GIF validation can be bypassed if only MIME is checked.
 - Public media URL shortcuts can break privacy expectations.
 - Large uploads can harm alpha backend stability.
-- Phase 1 backend media still uses local private storage unless an S3-compatible adapter is added and verified.
-- Local media storage is not durable across ephemeral deployments and is not suitable for production claims.
+- `MEDIA_STORAGE_DRIVER=local` stores private media under the API `.tared-media` folder and is not durable across ephemeral or multi-instance deployments.
+- `MEDIA_STORAGE_DRIVER=s3` uses S3-compatible private object storage, but the target bucket must be smoke-tested before tester links are sent.
+- Public media URL shortcuts can break privacy expectations; alpha keeps media behind authenticated backend proxy endpoints.
+- If S3 upload succeeds and the database completion update fails, an orphaned object can remain. This is accepted for alpha and needs cleanup/reconciliation before production claims.
 - API request body limits and upload limits must be exercised during release smoke tests, especially because alpha media uploads use base64 JSON.
 
 Mitigation:
@@ -52,6 +54,7 @@ Mitigation:
 - Validate GIF MIME, extension, and GIF87a/GIF89a header.
 - Require authenticated media access.
 - Enforce media size limits.
+- Prefer S3/MinIO for tester deployment while keeping direct-to-S3 upload deferred.
 
 ## Realtime Risks
 
@@ -70,7 +73,7 @@ Mitigation:
 - iOS internal distribution setup can take calendar time.
 - Android signing/internal distribution can slow tester onboarding.
 - Backend deployment is blocked until Prisma migrations are created/reviewed and applied to the alpha database.
-- Docker Compose includes Redis and MinIO, but Redis/S3 behavior is not production-verified by configuration alone.
+- Docker Compose includes Redis and MinIO. S3/MinIO private media storage is implemented, but the deployed bucket still needs target-environment smoke testing.
 - TURN credentials can be configured, but TURN is not provisioned or validated until real-network call tests pass.
 - Basic in-memory rate limiting is not a distributed rate-limit solution for multi-instance deployment.
 - HTTP deployment smoke tests do not replace manual Socket.IO and real-device call verification.
@@ -111,4 +114,4 @@ Phase 1 hardening boundaries:
 - Production wildcard CORS is blocked, but deployed origins still need to be reviewed before tester links are sent.
 - The bounded JSON body parser is an alpha guardrail, not a replacement for streaming/direct-to-object-storage upload architecture.
 - Redis remains config-ready unless the backend is wired to a Redis Socket.IO adapter or Redis-backed rate limiter.
-- S3/MinIO remains config-ready unless the private media service stores and streams through that adapter.
+- S3/MinIO private media service stores and streams through the backend adapter, but it is not production-validated until deployed storage smoke tests pass.

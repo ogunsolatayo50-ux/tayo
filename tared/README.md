@@ -18,6 +18,7 @@ Included:
 - Redis-ready configuration placeholder.
 - Health endpoint at `/v2/health` and database readiness endpoint at `/v2/health/ready`.
 - Backend alpha hardening for CORS, request IDs, basic security headers, bounded JSON body parsing, request validation, and in-memory rate limits.
+- Configurable private media storage with local and S3-compatible drivers. Media remains behind authenticated backend endpoints.
 - Native SwiftUI iOS app scaffold and feature wiring.
 - Native Kotlin + Jetpack Compose Android app scaffold and feature wiring.
 - Android Gradle wrapper and Windows build instructions.
@@ -32,7 +33,7 @@ Still required before 20-user tester links:
 - iOS build verification on Mac/Xcode.
 - Committed Prisma migration reviewed and deployed to the alpha database.
 - Backend deployment and release smoke tests.
-- S3-compatible private media storage implementation or explicit local-alpha storage acceptance.
+- S3/MinIO private media storage smoke-tested against the internal alpha bucket, or explicit local single-instance storage acceptance.
 - TURN provisioning and real-network call verification.
 - Internal iOS and Android distribution artifacts.
 - Full real-device QA checklist.
@@ -42,10 +43,10 @@ Still required before 20-user tester links:
 Start local alpha services:
 
 ```bash
-docker compose -f tared/docker-compose.yml up -d postgres redis minio
+docker compose -f tared/docker-compose.yml up -d postgres redis minio minio-init
 ```
 
-Copy env values from `tared/.env.example` into the API runtime environment before running the API.
+Copy env values from `tared/.env.example` into the API runtime environment before running the API. Use `MEDIA_STORAGE_DRIVER=s3` with S3/MinIO credentials for tester deployment; `MEDIA_STORAGE_DRIVER=local` is local/single-instance only.
 
 The Docker Compose API service is available for deployment preparation, but it does not create migrations automatically. Review committed Prisma migrations and run `npm run prisma:migrate:deploy` before using it as a release-like backend.
 
@@ -72,7 +73,7 @@ $env:TARED_ALPHA_TEST_EMAIL_PREFIX="tared-alpha-smoke"
 npm.cmd run smoke:alpha
 ```
 
-This creates synthetic smoke-test users and exercises health, auth, direct chat, text messaging, reactions, private GIF media, and call session lifecycle paths. Socket.IO realtime and TURN behavior still need manual/real-device smoke checks.
+This creates synthetic smoke-test users and exercises health, auth, direct chat, text messaging, reactions, private GIF media through the configured storage driver, and call session lifecycle paths. Socket.IO realtime and TURN behavior still need manual/real-device smoke checks.
 
 ## Android Checks
 

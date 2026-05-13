@@ -1,0 +1,53 @@
+{
+  "timestamp": "2026-05-13T10:00:00Z",
+  "agents": {
+    "AGENT_DEVOPS_INFRA": {
+      "stage": 1,
+      "status": "READY",
+      "priority": 1,
+      "blocked_by": [],
+      "unblocks": ["AGENT_TYPES_ARCHITECT", "AGENT_AUTH_BACKEND", "AGENT_WEB_FRONTEND"],
+      "committed": false
+    },
+    "AGENT_TYPES_ARCHITECT": {
+      "stage": 1,
+      "status": "BLOCKED",
+      "priority": 2,
+      "blocked_by": ["AGENT_DEVOPS_INFRA"],
+      "unblocks": ["AGENT_DB_SCHEMA", "AGENT_AUTH_BACKEND", "AGENT_WEB_FRONTEND"],
+      "committed": false
+    },
+    "AGENT_DB_SCHEMA": {
+      "stage": 2,
+      "status": "BLOCKED",
+      "priority": 3,
+      "blocked_by": ["AGENT_TYPES_ARCHITECT"],
+      "unblocks": ["AGENT_AUTH_BACKEND"],
+      "committed": false
+    },
+    "AGENT_AUTH_BACKEND": {
+      "stage": 2,
+      "status": "BLOCKED",
+      "priority": 4,
+      "blocked_by": ["AGENT_DB_SCHEMA"],
+      "unblocks": ["AGENT_WEB_FRONTEND"],
+      "committed": false
+    },
+    "AGENT_WEB_FRONTEND": {
+      "stage": 2,
+      "status": "BLOCKED",
+      "priority": 5,
+      "blocked_by": ["AGENT_AUTH_BACKEND"],
+      "unblocks": ["AGENT_TESTING"],
+      "committed": false
+    },
+    "AGENT_TESTING": {
+      "stage": 2,
+      "status": "BLOCKED",
+      "priority": 6,
+      "blocked_by": ["AGENT_WEB_FRONTEND"],
+      "unblocks": [],
+      "committed": false
+    }
+  }
+}

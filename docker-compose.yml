@@ -103,6 +103,7 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
     ports:
       - "3003:3000"   # host 3003 to avoid conflict with babble web (3000)
     depends_on:

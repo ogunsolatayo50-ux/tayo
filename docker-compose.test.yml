@@ -1,0 +1,45 @@
+# docker-compose.test.yml
+#
+# Isolated test environment for CI and local test runs.
+# Uses a separate database/network so tests never touch dev data.
+#
+# Usage:
+#   docker-compose -f docker-compose.test.yml up -d
+#   DATABASE_NAME=babble_test DATABASE_PORT=5435 node apps/api/test/full-smoke.js
+#   docker-compose -f docker-compose.test.yml down -v
+
+services:
+  postgres-test:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB:       babble_test
+      POSTGRES_USER:     postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"     # distinct port — no conflict with dev postgres on 5434
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    tmpfs:
+      - /var/lib/postgresql/data   # in-memory — fast, wiped on container stop
+    networks:
+      - babble_test_network
+
+  redis-test:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"     # distinct port — no conflict with dev redis on 6379
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - babble_test_network
+
+networks:
+  babble_test_network:
+    driver: bridge

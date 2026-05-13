@@ -1,0 +1,49 @@
+global:
+  scrape_interval:     15s
+  evaluation_interval: 15s
+  external_labels:
+    project:     'babble'
+    environment: '${ENVIRONMENT:-development}'
+
+# ── Scrape jobs ──────────────────────────────────────────────────────────────
+
+scrape_configs:
+
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Babble API — exposes /metrics via @nestjs/terminus or custom endpoint
+  # (endpoint needs to be added to the API; until then metrics will 404
+  #  which is non-fatal for Prometheus)
+  - job_name: 'babble-api'
+    static_configs:
+      - targets: ['api:3001']
+    metrics_path: '/metrics'
+    scrape_interval: 5s
+
+  # Node.js process metrics (if prom-client added to API)
+  - job_name: 'babble-api-node'
+    static_configs:
+      - targets: ['api:3001']
+    metrics_path: '/metrics/nodejs'
+    scrape_interval: 15s
+
+  # PostgreSQL exporter (runs as a sidecar — add postgres-exporter service
+  # to docker-compose if you want DB metrics)
+  # - job_name: 'postgres'
+  #   static_configs:
+  #     - targets: ['postgres-exporter:9187']
+
+  # Redis exporter (similar sidecar pattern)
+  # - job_name: 'redis'
+  #   static_configs:
+  #     - targets: ['redis-exporter:9121']
+
+  # Elasticsearch built-in metrics endpoint (available in ES 8+)
+  - job_name: 'elasticsearch'
+    static_configs:
+      - targets: ['elasticsearch:9200']
+    metrics_path: '/_prometheus/metrics'
+    scrape_interval: 30s

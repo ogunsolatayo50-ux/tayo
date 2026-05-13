@@ -1,0 +1,25 @@
+# docker-compose.override.yml
+#
+# LOCAL DEVELOPMENT OVERRIDES — auto-loaded by docker-compose when present.
+# Adds hot-reload volumes, debug ports, and dev-mode env vars.
+# Do NOT commit secrets here; use .env (gitignored) for all secrets.
+#
+# Usage:
+#   docker-compose up            → picks up this file automatically
+#   docker-compose -f docker-compose.yml up  → production config only
+
+services:
+  postgres:
+    # Expose an admin port alongside the standard one for GUI tools like TablePlus
+    ports:
+      - "5434:5432"   # host 5434 → container 5432 (avoids native pg on 5432/5433)
+
+  redis:
+    # Enable Redis Commander or similar tools if desired
+    ports:
+      - "6379:6379"
+
+  elasticsearch:
+    environment:
+      # Reduce heap for local dev (production uses more)
+      - "ES_JAVA_OPTS=-Xms256m -Xmx256m"

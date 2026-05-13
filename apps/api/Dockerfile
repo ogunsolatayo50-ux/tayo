@@ -1,44 +1,53 @@
-# Build stage
+# syntax=docker/dockerfile:1.4
+
+# ================================================================
+# Stage 1: Builder
+# ================================================================
 FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files
+# Copy root workspace manifest + API manifest
 COPY package*.json ./
 COPY apps/api/package*.json ./apps/api/
+COPY packages/shared/package*.json ./packages/shared/
 
-# Install dependencies
-RUN npm ci
+# Install all deps (legacy-peer-deps needed: Expo React 18 peer conflict)
+RUN npm install --legacy-peer-deps
 
-# Copy source code
+# Copy source
 COPY apps/api ./apps/api
-COPY packages ./packages
+COPY packages/shared ./packages/shared
 
-# Build
+# Compile TypeScript
 WORKDIR /app/apps/api
 RUN npm run build
 
-# Production stage
-FROM node:20-alpine
+# ================================================================
+# Stage 2: Production runner
+# ================================================================
+FROM node:20-alpine AS runner
 
+ENV NODE_ENV=production
 WORKDIR /app
 
-# Copy package files
+# Copy workspace manifests for production install
 COPY package*.json ./
 COPY apps/api/package*.json ./apps/api/
+COPY packages/shared/package*.json ./packages/shared/
 
-# Install production dependencies
-RUN npm ci --only=production
+# Install production deps only (npm 9+ flag; --only=production deprecated)
+RUN npm install --legacy-peer-deps --omit=dev
 
-# Copy built application
+# Copy compiled output
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 
-# Expose port
+# Copy shared package source (needed for types at runtime if not compiled)
+COPY --from=builder /app/packages/shared ./packages/shared
+
 EXPOSE 3001
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:3001/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:3001/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) })"
 
-# Start application
 CMD ["node", "apps/api/dist/main.js"]

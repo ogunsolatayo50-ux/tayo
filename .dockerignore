@@ -1,12 +1,51 @@
-node_modules
-npm-debug.log
-dist
-build
-.next
-coverage
+# ── Git ──────────────────────────────────────────────────────────────────────
 .git
 .gitignore
-.dockerignore
+
+# ── Env / secrets ─────────────────────────────────────────────────────────────
 .env
-.DS_Store
+.env.*
+*.local
+
+# ── Build outputs (each Dockerfile copies what it needs from the builder stage)
+**/dist
+**/build
+**/.next
+**/out
+**/coverage
+
+# ── Dev dependencies / caches ─────────────────────────────────────────────────
+# Root node_modules are copied in the Dockerfile after `npm install`.
+# We exclude here so the COPY . step doesn't push gigabytes into the layer.
+node_modules
+**/node_modules
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── OS artefacts ─────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── CI / editor ──────────────────────────────────────────────────────────────
+.github
+.vscode
+.idea
+
+# ── Test output ──────────────────────────────────────────────────────────────
+**/coverage
+**/__snapshots__
+
+# ── Docs / framework files (not needed in image) ─────────────────────────────
+*.md
+docs/
+prompts/
+
+# ── Mobile app (not deployed as Docker container) ─────────────────────────────
+apps/mobile
+
+# ── tared project (totally separate; never included in babble images) ─────────
+tared/

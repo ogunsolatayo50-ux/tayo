@@ -112,6 +112,31 @@ services:
       - babble_network
     restart: unless-stopped
 
+  # ── Log aggregation ─────────────────────────────────────────────────────────
+
+  loki:
+    image: grafana/loki:2.9.0
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - loki_data:/loki
+    networks:
+      - babble_network
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:2.9.0
+    volumes:
+      - ./infra/monitoring/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - loki
+    networks:
+      - babble_network
+    restart: unless-stopped
+
   # ── Application services ────────────────────────────────────────────────────
   # Uncomment these when running the full stack via Docker.
   # For local development, run API and Web as bare Node processes instead
@@ -182,6 +207,7 @@ volumes:
   minio_data:
   prometheus_data:
   grafana_data:
+  loki_data:
 
 networks:
   babble_network:

@@ -1,0 +1,198 @@
+name: Security Scan
+
+# Runs on every push to main/develop and weekly on schedule.
+# Performs:
+#   1. npm audit across all workspaces
+#   2. Trivy container scanning on built images
+#   3. Secret leak detection via Gitleaks
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    # Weekly full scan every Sunday at 03:00 UTC
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write    # needed to upload SARIF to GitHub Security tab
+
+jobs:
+  # ================================================================
+  # Job 1: npm audit — dependency vulnerability check
+  # ================================================================
+  npm_audit:
+    runs-on: ubuntu-latest
+    name: npm Dependency Audit
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Audit root workspace
+        # --audit-level=high: fail only on high/critical; moderate are reported
+        run: |
+          echo "=== Root workspace audit ==="
+          npm audit --audit-level=high --json | tee /tmp/audit-root.json | \
+            node -e "
+              const d = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
+              const vulns = d.metadata?.vulnerabilities || {};
+              console.log('Critical:', vulns.critical || 0);
+              console.log('High:    ', vulns.high || 0);
+              console.log('Moderate:', vulns.moderate || 0);
+              console.log('Low:     ', vulns.low || 0);
+            " || true
+          npm audit --audit-level=high 2>&1 | tail -5 || \
+            echo "⚠️  High/Critical vulnerabilities found — review npm audit output above"
+
+      - name: Audit API workspace
+        run: |
+          echo "=== apps/api audit ==="
+          cd apps/api && npm audit --audit-level=high || \
+            echo "⚠️  API has high/critical vulnerabilities"
+
+      - name: Audit Web workspace
+        run: |
+          echo "=== apps/web audit ==="
+          cd apps/web && npm audit --audit-level=high || \
+            echo "⚠️  Web has high/critical vulnerabilities"
+
+      - name: Summary
+        run: |
+          echo "✅ npm audit complete — check output above for vulnerabilities"
+          echo "   Run 'npm audit fix' locally to auto-remediate safe fixes."
+
+  # ================================================================
+  # Job 2: Trivy — Docker image vulnerability scan
+  # ================================================================
+  trivy_image:
+    runs-on: ubuntu-latest
+    name: Trivy Image Scan
+    # Only run when images can be built (skip wip/* draft pushes for speed)
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.event_name == 'schedule'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image for scanning
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: false
+          load: true
+          tags: babble-api:scan
+          cache-from: type=gha
+
+      - name: Scan API image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: "babble-api:scan"
+          format: "sarif"
+          output: "trivy-api.sarif"
+          severity: "HIGH,CRITICAL"
+          exit-code: "0"           # report but don't fail (can tighten later)
+
+      - name: Upload API scan results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: "trivy-api.sarif"
+          category: "trivy-api"
+
+      - name: Build Web image for scanning
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: false
+          load: true
+          tags: babble-web:scan
+          cache-from: type=gha
+          build-args: NEXT_PUBLIC_API_URL=http://localhost:3001
+
+      - name: Scan Web image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: "babble-web:scan"
+          format: "sarif"
+          output: "trivy-web.sarif"
+          severity: "HIGH,CRITICAL"
+          exit-code: "0"
+
+      - name: Upload Web scan results to GitHub Security
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: "trivy-web.sarif"
+          category: "trivy-web"
+
+      - name: Trivy filesystem scan (source dependencies)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          format: "sarif"
+          output: "trivy-fs.sarif"
+          severity: "HIGH,CRITICAL"
+          exit-code: "0"
+
+      - name: Upload filesystem scan results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: "trivy-fs.sarif"
+          category: "trivy-fs"
+
+  # ================================================================
+  # Job 3: Gitleaks — secret leak detection
+  # ================================================================
+  gitleaks:
+    runs-on: ubuntu-latest
+    name: Secret Leak Detection
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # full history needed for leak detection
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}  # needed for org repos
+        continue-on-error: true   # report but don't block (set to false to enforce)
+
+      - name: Check for hardcoded JWT secrets
+        run: |
+          echo "=== Checking for hardcoded secrets in source ==="
+          FOUND=0
+
+          # Check for obviously bad JWT secrets in committed code
+          if grep -r "your-secret-key-here" apps/ packages/ --include="*.ts" --include="*.js" 2>/dev/null; then
+            echo "❌ Found default JWT_SECRET placeholder in source code"
+            FOUND=1
+          fi
+
+          # Check for hardcoded 'dev-access-secret' outside test files
+          if grep -r "dev-access-secret\|dev-refresh-secret" apps/api/src/ --include="*.ts" 2>/dev/null | grep -v ".spec.ts"; then
+            echo "⚠️  Found dev fallback secrets in non-test source — ensure .env overrides these"
+          fi
+
+          if [ $FOUND -eq 0 ]; then
+            echo "✅ No obvious hardcoded secrets found"
+          fi

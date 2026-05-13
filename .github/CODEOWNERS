@@ -1,0 +1,48 @@
+# CODEOWNERS — Babble Multi-Agent Framework
+#
+# Each line maps a file path pattern to its owning agent (or team).
+# GitHub requires at least one review approval from the matching owner
+# before a PR can be merged.
+#
+# In the multi-agent system, agents self-identify via commit metadata;
+# CODEOWNERS enforces the same boundaries at the PR level so no agent
+# can silently merge changes to another agent's domain.
+#
+# Pattern syntax: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# ── Catch-all (repo admin / lead) ────────────────────────────────────────────
+*                                   @ogunsolatayo50
+
+# ── DevOps & Infrastructure (AGENT_DEVOPS_INFRA) ──────────────────────────────
+/.github/                           @ogunsolatayo50
+/infra/                             @ogunsolatayo50
+/docker-compose*.yml                @ogunsolatayo50
+/Dockerfile*                        @ogunsolatayo50
+/apps/api/Dockerfile                @ogunsolatayo50
+/apps/web/Dockerfile                @ogunsolatayo50
+/.dockerignore                      @ogunsolatayo50
+/Makefile                           @ogunsolatayo50
+/.agent-status/                     @ogunsolatayo50
+/prometheus.yml                     @ogunsolatayo50
+
+# ── Types Architect (AGENT_TYPES_ARCHITECT) ───────────────────────────────────
+/packages/shared/                   @ogunsolatayo50
+
+# ── Backend / API (AGENT_AUTH_BACKEND) ───────────────────────────────────────
+/apps/api/src/                      @ogunsolatayo50
+/apps/api/test/                     @ogunsolatayo50
+/apps/api/package.json              @ogunsolatayo50
+
+# ── Web Frontend (AGENT_WEB_FRONTEND) ────────────────────────────────────────
+/apps/web/src/                      @ogunsolatayo50
+/apps/web/package.json              @ogunsolatayo50
+/apps/web/next.config.js            @ogunsolatayo50
+/apps/web/tailwind.config.js        @ogunsolatayo50
+
+# ── Mobile (future agents) ────────────────────────────────────────────────────
+/apps/mobile/                       @ogunsolatayo50
+
+# ── CRITICAL: tared project — absolutely no modifications allowed ─────────────
+# Any PR touching tared/ must be explicitly rejected.
+# The agent-boundary-enforcement.yml CI job also blocks this at the workflow level.
+/tared/                             @ogunsolatayo50

@@ -1,5 +1,5 @@
-// User types
-export interface User {
+// User types (legacy — superseded by user.schema.ts)
+export interface LegacyUser {
   id: string;
   phoneNumber: string;
   username: string;
@@ -11,35 +11,35 @@ export interface User {
   updatedAt: Date;
 }
 
-// Chat types
-export interface Chat {
+// Chat types (legacy — superseded by chat.schema.ts)
+export interface LegacyChat {
   id: string;
   type: 'direct' | 'group';
   name?: string;
   description?: string;
-  members: User[];
-  createdBy?: User;
-  lastMessage?: Message;
+  members: LegacyUser[];
+  createdBy?: LegacyUser;
+  lastMessage?: LegacyMessage;
   createdAt: Date;
   updatedAt: Date;
 }
 
-// Message types
-export interface Message {
+// Message types (legacy — superseded by message.schema.ts)
+export interface LegacyMessage {
   id: string;
   chatId: string;
   senderId: string;
   content: string;
   encryptedContent?: string;
   messageType: 'text' | 'voice' | 'image' | 'file';
-  reactions: Reaction[];
+  reactions: LegacyReaction[];
   deletedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
 
-// Reaction type
-export interface Reaction {
+// Reaction type (legacy — superseded by message.schema.ts)
+export interface LegacyReaction {
   id: string;
   messageId: string;
   userId: string;
@@ -47,11 +47,11 @@ export interface Reaction {
   createdAt: Date;
 }
 
-// Auth types
-export interface AuthResponse {
+// Auth types (legacy — superseded by auth.schema.ts)
+export interface LegacyAuthResponse {
   accessToken: string;
   refreshToken: string;
-  user: User;
+  user: LegacyUser;
   isNewUser: boolean;
 }
 

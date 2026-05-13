@@ -73,6 +73,7 @@ Mitigation:
 - Docker Compose includes Redis and MinIO, but Redis/S3 behavior is not production-verified by configuration alone.
 - TURN credentials can be configured, but TURN is not provisioned or validated until real-network call tests pass.
 - Basic in-memory rate limiting is not a distributed rate-limit solution for multi-instance deployment.
+- HTTP deployment smoke tests do not replace manual Socket.IO and real-device call verification.
 - Parallel agents can conflict if ownership is not respected.
 - Commands run from the wrong working directory can modify Babble code or unrelated local files.
 - Automatic commits can accidentally include out-of-scope files if agents stage broadly.

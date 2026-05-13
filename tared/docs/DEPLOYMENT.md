@@ -81,11 +81,27 @@ Important:
 7. Start backend.
 8. Verify `/v2/health`.
 9. Verify `/v2/health/ready` returns `ready` only with database access.
-10. Run critical API smoke tests.
-11. Verify media upload/access path.
+10. Run the backend HTTP smoke test:
+    ```powershell
+    cd tared/apps/api
+    $env:TARED_ALPHA_BASE_URL="https://alpha-api.example.com"
+    $env:TARED_ALPHA_TEST_PASSWORD="replace-with-temporary-smoke-password"
+    $env:TARED_ALPHA_TEST_EMAIL_PREFIX="tared-alpha-smoke"
+    npm.cmd run smoke:alpha
+    ```
+11. Verify media upload/access path in the smoke output.
 12. Verify Socket.IO connection from test clients.
 13. Verify call signaling events with authenticated users.
 14. Verify configured STUN/TURN values are returned in call setup and work on real networks.
+
+The HTTP smoke test creates temporary synthetic users. It covers liveness/readiness, signup/login, `/v2/me`, user search, direct conversations, text messages, reactions, private GIF upload/download with unauthorized access rejection, call create/get/accept/reject/end, and ICE server config presence.
+
+Socket.IO smoke testing remains manual until a client dependency is added. Use two authenticated test sessions and verify:
+- Connect to `/v2/realtime` with `auth.token`.
+- Emit `client:hello` and receive `server:ready`.
+- Emit `client:conversation.join` for a shared conversation.
+- Send a message over HTTP and confirm the joined peer receives `server:message.created`.
+- Emit `client:call.offer`, `client:call.answer`, `client:call.ice_candidate`, and `client:call.media_state` only after an accepted call; confirm the peer receives the corresponding `server:call.*` events.
 
 ## iOS Internal Distribution
 

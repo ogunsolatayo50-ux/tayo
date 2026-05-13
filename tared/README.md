@@ -61,6 +61,19 @@ npm run test
 npm run build
 ```
 
+## Backend Deployment Smoke
+
+From `tared/apps/api`, run this against an internal alpha backend after migrations are deployed:
+
+```powershell
+$env:TARED_ALPHA_BASE_URL="https://alpha-api.example.com"
+$env:TARED_ALPHA_TEST_PASSWORD="replace-with-temporary-smoke-password"
+$env:TARED_ALPHA_TEST_EMAIL_PREFIX="tared-alpha-smoke"
+npm.cmd run smoke:alpha
+```
+
+This creates synthetic smoke-test users and exercises health, auth, direct chat, text messaging, reactions, private GIF media, and call session lifecycle paths. Socket.IO realtime and TURN behavior still need manual/real-device smoke checks.
+
 ## Android Checks
 
 From `tared/apps/android` on Windows:

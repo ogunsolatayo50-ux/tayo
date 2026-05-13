@@ -44,6 +44,8 @@
 - [ ] Call end requires participant.
 - [ ] Expired/ended/rejected calls reject signaling.
 - [ ] Critical API tests pass for auth/chat/message/call paths.
+- [ ] `npm.cmd run smoke:alpha` passes against the deployed internal alpha backend URL.
+- [ ] Manual Socket.IO smoke verifies `server:ready`, conversation join, realtime message delivery, and accepted-call signaling events.
 
 ## iOS
 
@@ -129,6 +131,7 @@
 ## Release Readiness
 
 - [ ] Backend deployed and health checked.
+- [ ] Backend HTTP smoke test passed against deployed URL with synthetic users.
 - [ ] Environment variables documented.
 - [ ] Redis usage is either verified or documented as optional/config-ready for single-instance alpha.
 - [ ] S3/MinIO usage is either verified or documented as local-alpha fallback.

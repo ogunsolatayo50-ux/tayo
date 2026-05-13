@@ -32,7 +32,7 @@ Verified:
 Still required before 20-user tester links:
 - iOS build verification on Mac/Xcode.
 - Committed Prisma migration reviewed and deployed to the alpha database.
-- Backend deployment and release smoke tests.
+- VPS Docker Compose + Caddy backend deployment and release smoke tests.
 - S3/MinIO private media storage smoke-tested against the internal alpha bucket, or explicit local single-instance storage acceptance.
 - TURN provisioning and real-network call verification.
 - Internal iOS and Android distribution artifacts.
@@ -67,13 +67,33 @@ npm run build
 From `tared/apps/api`, run this against an internal alpha backend after migrations are deployed:
 
 ```powershell
-$env:TARED_ALPHA_BASE_URL="https://alpha-api.example.com"
+$env:TARED_ALPHA_BASE_URL="https://<alpha-domain>"
 $env:TARED_ALPHA_TEST_PASSWORD="replace-with-temporary-smoke-password"
 $env:TARED_ALPHA_TEST_EMAIL_PREFIX="tared-alpha-smoke"
 npm.cmd run smoke:alpha
 ```
 
 This creates synthetic smoke-test users and exercises health, auth, direct chat, text messaging, reactions, private GIF media through the configured storage driver, and call session lifecycle paths. Socket.IO realtime and TURN behavior still need manual/real-device smoke checks.
+
+## VPS Alpha Deployment Path
+
+Chosen backend target for internal alpha smoke is a VPS running Docker Compose services for API, Postgres, Redis, and MinIO, with Caddy as the public HTTPS reverse proxy.
+
+Manual deployment outline:
+
+```bash
+cd /opt/tared-alpha
+git clone <repo-url> babble
+cd babble
+git checkout wip/phase0-rebuild
+docker compose -f tared/docker-compose.yml up -d postgres redis minio minio-init
+docker compose -f tared/docker-compose.yml run --rm api npm run prisma:migrate:deploy
+docker compose -f tared/docker-compose.yml up -d api
+```
+
+Then run Caddy on the VPS to proxy `https://<alpha-domain>` to `http://127.0.0.1:4000`, and run `npm.cmd run smoke:alpha` from a local machine with `TARED_ALPHA_BASE_URL=https://<alpha-domain>`.
+
+Use `NODE_ENV=production`, Docker-internal `DATABASE_URL`/`REDIS_URL`/`S3_ENDPOINT`, and server-only secrets on the VPS. Do not commit real domains, passwords, keys, or TURN credentials.
 
 ## Android Checks
 

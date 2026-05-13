@@ -133,6 +133,10 @@
 ## Release Readiness
 
 - [ ] Backend deployed and health checked.
+- [ ] VPS firewall exposes only SSH/HTTP/HTTPS publicly.
+- [ ] Caddy HTTPS reverse proxy serves `https://<alpha-domain>/v2/health`.
+- [ ] API, Postgres, Redis, and MinIO ports are private or firewall-blocked from the public internet.
+- [ ] Server-only env/override files contain real secrets and are not committed.
 - [ ] Backend HTTP smoke test passed against deployed URL with synthetic users.
 - [ ] Environment variables documented.
 - [ ] Redis usage is either verified or documented as optional/config-ready for single-instance alpha.

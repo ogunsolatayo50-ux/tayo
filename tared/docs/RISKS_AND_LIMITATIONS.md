@@ -74,6 +74,10 @@ Mitigation:
 - Android signing/internal distribution can slow tester onboarding.
 - Backend deployment is blocked until Prisma migrations are created/reviewed and applied to the alpha database.
 - Docker Compose includes Redis and MinIO. S3/MinIO private media storage is implemented, but the deployed bucket still needs target-environment smoke testing.
+- VPS Docker Compose is a single-host internal alpha deployment path, not high availability.
+- MinIO on the same VPS requires backups and disk monitoring before tester invites.
+- Publicly exposing raw API, Postgres, Redis, or MinIO ports would create avoidable alpha security risk; Caddy HTTPS should be the public entrypoint.
+- Caddy certificate issuance depends on correct DNS and public inbound ports `80` and `443`.
 - TURN credentials can be configured, but TURN is not provisioned or validated until real-network call tests pass.
 - Basic in-memory rate limiting is not a distributed rate-limit solution for multi-instance deployment.
 - HTTP deployment smoke tests do not replace manual Socket.IO and real-device call verification.
@@ -88,6 +92,7 @@ Mitigation:
 - Agents must run commands only inside the selected Codex workspace and assigned ownership boundary.
 - Agents must run `git status` before any commit and stage assigned files only.
 - Network, deployment, package installation, and destructive commands require explicit task permission or approval.
+- Keep real VPS secrets in server-only files or a secret manager, never in the repository.
 
 ## Scale Limitations
 

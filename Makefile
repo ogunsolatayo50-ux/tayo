@@ -48,6 +48,13 @@ help:
 	@echo "  $(CYAN)Quality$(RESET)"
 	@echo "    make smoke        Run full e2e smoke test (API must be running)"
 	@echo ""
+	@echo "  $(CYAN)Database$(RESET)"
+	@echo "    make backup       pg_dump → ./backups/ (auto-rotates, keeps 7)"
+	@echo "    make restore FILE=./backups/babble_xxx.sql.gz"
+	@echo ""
+	@echo "  $(CYAN)Setup$(RESET)"
+	@echo "    make hooks        Install pre-commit and commit-msg git hooks"
+	@echo ""
 	@echo "  $(CYAN)Cleanup$(RESET)"
 	@echo "    make clean        Stop containers and delete all Docker volumes"
 
@@ -120,6 +127,21 @@ $(API_DIST): $(wildcard apps/api/src/**/*.ts)
 smoke:
 	@echo "$(GREEN)Running smoke tests...$(RESET)"
 	@./infra/scripts/smoke-check.sh
+
+# ── Database backup / restore ─────────────────────────────────────────────────
+backup:
+	@echo "$(GREEN)Backing up database...$(RESET)"
+	@./infra/scripts/backup-db.sh ./backups
+
+restore:
+	@echo "$(GREEN)Restoring database...$(RESET)"
+	@test -n "$(FILE)" || (echo "Usage: make restore FILE=./backups/babble_xxx.sql.gz" && exit 1)
+	@./infra/scripts/restore-db.sh $(FILE)
+
+# ── Hooks setup ───────────────────────────────────────────────────────────────
+hooks:
+	@echo "$(GREEN)Installing git hooks...$(RESET)"
+	@./infra/scripts/setup-hooks.sh
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 clean:

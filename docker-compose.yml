@@ -20,6 +20,12 @@ services:
     networks:
       - babble_network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+        reservations:
+          memory: 128m
 
   redis:
     image: redis:7-alpine
@@ -35,6 +41,12 @@ services:
     networks:
       - babble_network
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+        reservations:
+          memory: 32m
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.10.0

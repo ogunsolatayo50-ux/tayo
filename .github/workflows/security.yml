@@ -108,7 +108,7 @@ jobs:
           exit-code: "0"           # report but don't fail (can tighten later)
 
       - name: Upload API scan results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: "trivy-api.sarif"
@@ -135,7 +135,7 @@ jobs:
           exit-code: "0"
 
       - name: Upload Web scan results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: "trivy-web.sarif"
@@ -152,7 +152,7 @@ jobs:
           exit-code: "0"
 
       - name: Upload filesystem scan results
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: "trivy-fs.sarif"
